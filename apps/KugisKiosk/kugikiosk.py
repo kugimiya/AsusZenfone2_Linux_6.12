@@ -55,6 +55,36 @@ from gi.repository import Gdk, GLib, Gio, Gtk  # noqa: E402
 
 HOME = Path.home()
 CONFIG_PATH = HOME / ".kugikiosk.yaml"
+APP_DIR = Path(__file__).resolve().parent
+WEB_DIR = APP_DIR / "web"
+
+# WebView (EVA-UI) mode. WebKitGTK 6.0 is the GTK4 API; if it is missing the
+# app stays in native Cairo mode and the switch button is hidden.
+try:
+    import gi as _gi
+
+    _gi.require_version("WebKit", "6.0")
+    from gi.repository import WebKit as _WebKit  # noqa: E402
+
+    WEBKIT_AVAILABLE = True
+except Exception:
+    _WebKit = None
+    WEBKIT_AVAILABLE = False
+
+# Default readout tiles / graphs for the EVA-UI page (override via YAML keys
+# `web_readouts` / `web_graphs`).
+DEFAULT_WEB_READOUTS = [
+    {"path": "live.state", "label": "STATE"},
+    {"path": "live.phase", "label": "PHASE"},
+    {"path": "live.elapsed_s", "label": "ELAPSED", "unit": "s"},
+]
+DEFAULT_WEB_GRAPHS = [
+    {"path": "history.gpu_util", "label": "GPU UTIL", "min": 0, "max": 100, "unit": "%"},
+    {"path": "history.cpu", "label": "CPU", "min": 0, "max": 100, "unit": "%"},
+    {"path": "history.tok_s", "label": "TOK/S", "min": 0, "max": 50},
+    {"path": "history.prefill_tok_s_mean", "label": "PREFILL", "min": 0, "max": 250},
+]
+WEB_THEMES = ("original", "modern", "mono")
 
 DEFAULT_CONFIG = {
     "orientation": "portrait",  # portrait | portrait-flipped | landscape | landscape-flipped
@@ -80,6 +110,15 @@ DEFAULT_CONFIG = {
     "checks_timeout_seconds": 4,
     # Layout: list of block dicts (panel / rows / blank / graph / graph-dual / cols)
     "layout": [],
+    # EVA-UI WebView mode: which UI shows first ("native" | "web"), theme and
+    # the readout tiles / graphs the web page renders.
+    "ui_mode": "native",
+    "web_theme": "original",
+    "web_readouts": [],
+    "web_graphs": [],
+    # Optional: drive the EVA-UI page sections from YAML (order / columns /
+    # items). Empty -> a default layout is built from web_readouts/web_graphs.
+    "web_layout": [],
 }
 
 DEFAULT_CONFIG_TEXT = "\n".join(
@@ -136,6 +175,18 @@ DEFAULT_CONFIG_TEXT = "\n".join(
         "#    rows:",
         "#      - \"local: {check:umechan-local}; outer: {check:umechan-outer}\"",
         "",
+        "#--- Web (EVA-UI) layout: порядок / колонки / состав секций страницы ---",
+        "#web_layout:",
+        "#  - readouts: {columns: 3, items: [{path: live.state, label: STATE}]}",
+        "#  - graphs:   {columns: 2, items: [{path: history.gpu_util, min: 0, max: 100, unit: '%'}]}",
+        "#  - checks:   {columns: 3}",
+        "#  - alerts: true",
+        "#  - components:                       # arbitrary EVA-UI components",
+        "#      columns: 2",
+        "#      items:",
+        "#        - {component: progress, props: {label: 'GPU', bind: history.gpu_util, min: 0, max: 100, tone: amber, showValue: true}}",
+        "#        - {component: meter, props: {bind: live.cpu_temp, min: 0, max: 100, low: 40, high: 80, label: 'CPU TEMP', unit: '°C'}}",
+        "",
     ]
 )
 
@@ -172,6 +223,17 @@ ORIENT = {
     "portrait-flipped": 180,
     "landscape": 90,
     "landscape-flipped": 270,
+}
+
+# Physical GTK corner for the switch button, per orientation. The button marks
+# the content's bottom-right corner; rotating the content moves that corner to
+# a different physical corner of the panel (matches the Cairo transforms in
+# _on_draw: deg 0 -> BR, 180 -> TL, 90 -> BL, 270 -> TR).
+BUTTON_ALIGN = {
+    "portrait": (Gtk.Align.END, Gtk.Align.END),
+    "portrait-flipped": (Gtk.Align.START, Gtk.Align.START),
+    "landscape": (Gtk.Align.START, Gtk.Align.END),
+    "landscape-flipped": (Gtk.Align.END, Gtk.Align.START),
 }
 
 ANCHORS = {
@@ -336,6 +398,348 @@ def _row_to_text(row) -> str:
     if isinstance(row, (dict, list)):
         return json.dumps(row, ensure_ascii=False, separators=(",", ":"))
     return str(row)
+
+
+# --- web_layout normalization -------------------------------------------------
+# The optional `web_layout:` config key lets YAML drive the EVA-UI page's
+# sections (their order, column counts and items). Each list entry is one
+# section:
+#   - readouts: {columns: n, items: [{path, label, unit, tone, caption}, ...]}
+#   - graphs:   {columns: n, items: [{path, label, min, max, unit}, ...]}
+#   - checks:   {columns: n}        (cards come from the `checks:` map)
+#   - alerts:   true|false          (show / hide the alert stack)
+# A bare `- checks` / `- alerts` is accepted as a shorthand. When `web_layout:`
+# is empty the page falls back to default_web_layout().
+
+# Tone vocabulary for readout tiles. Matches the official eva-stat-tile
+# EvaStatTone ("default" | "ok" | "warn" | "alert") and the CSS selectors
+# .eu-sync-ro[data-tone="ok|warn|alert"] in evangelion-sync.css, so the tone
+# actually colours the value. (An earlier generic vocabulary here — info/warning/
+# critical/success — was silently dropped: the CSS has no such selectors.)
+_WEB_TONES = ("default", "ok", "warn", "alert")
+
+
+def _clamp_cols(val, default):
+    """Clamp a column count into the 1..12 range."""
+    if isinstance(val, bool) or val is None:
+        return default
+    try:
+        return max(1, min(12, int(val)))
+    except (TypeError, ValueError):
+        return default
+
+
+def _norm_text(val):
+    return val.strip() if isinstance(val, str) else ""
+
+
+def _norm_readout_item(it):
+    """Normalize one readout-tile spec; None if unusable."""
+    if not isinstance(it, dict):
+        return None
+    path = _norm_text(it.get("path"))
+    if not path:
+        return None
+    out = {"path": path}
+    for key in ("label", "unit", "caption"):
+        v = _norm_text(it.get(key))
+        if v:
+            out[key] = v
+    # labelJp: secondary muted key text rendered as <i> inside .eu-sync-ro-k
+    # (official EvaStatTile prop). Accept camelCase + snake/lower variants so
+    # YAML readers can write any of them; normalized to "labelJp" for the page.
+    for jkey in ("labelJp", "label_jp", "labeljp"):
+        v = _norm_text(it.get(jkey))
+        if v:
+            out["labelJp"] = v
+            break
+    tone = _norm_text(it.get("tone"))
+    if tone in _WEB_TONES:
+        out["tone"] = tone
+    return out
+
+
+# Default line colors for multi-source graphs (cycled by series index). These
+# are CSS variable references so they follow the active EVA-UI theme; the page
+# resolves var(--…) at draw time and uses them directly for DOM legend swatches.
+_WEB_SERIES_COLORS = (
+    "var(--eu-accent)",
+    "var(--eu-mint)",
+    "var(--eu-alert)",
+    "var(--eu-ink)",
+)
+
+
+def _norm_series_curve(it, idx):
+    """Normalize one curve inside a graph's `series` list; None if unusable."""
+    if not isinstance(it, dict):
+        return None
+    path = _norm_text(it.get("path"))
+    if not path:
+        return None
+    out = {"path": path}
+    out["label"] = _norm_text(it.get("label")) or path
+    color = _norm_text(it.get("color"))
+    out["color"] = color or _WEB_SERIES_COLORS[idx % len(_WEB_SERIES_COLORS)]
+    unit = _norm_text(it.get("unit"))
+    if unit:
+        out["unit"] = unit
+    return out
+
+
+def _norm_graph_item(it):
+    """Normalize one graph item into {label, min, max, series: [curve, ...]}.
+
+    Accepts a single-source item ({path, label, min, max, unit}) or a
+    multi-source item ({label, min, max, series: [{path, label, color, unit}, …]}).
+    `min`/`max` are the shared y-axis bounds for all curves (omitted → autoscale
+    across every curve). Returns None if unusable.
+    """
+    if not isinstance(it, dict):
+        return None
+    out = {}
+    label = _norm_text(it.get("label"))
+    if label:
+        out["label"] = label
+    for key in ("min", "max"):
+        v = it.get(key)
+        if isinstance(v, (int, float)) and not isinstance(v, bool):
+            out[key] = float(v)
+
+    series_raw = it.get("series")
+    if isinstance(series_raw, list) and series_raw:
+        curves = []
+        for i, s in enumerate(series_raw):
+            c = _norm_series_curve(s, i)
+            if c is not None:
+                curves.append(c)
+        if curves:
+            out["series"] = curves
+            return out
+        # unusable series list -> fall through to single-source handling
+
+    path = _norm_text(it.get("path"))
+    if not path:
+        return None
+    curve = {"path": path, "label": label or path, "color": _WEB_SERIES_COLORS[0]}
+    unit = _norm_text(it.get("unit"))
+    if unit:
+        curve["unit"] = unit
+    out["series"] = [curve]
+    return out
+
+
+# --- generic `component:` items (EVA-UI component catalog) -------------------
+# A `components:` web_layout section hosts arbitrary EVA-UI components:
+#   - components:
+#       columns: 2
+#       items:
+#         - component: progress
+#           props: {label: "GPU", bind: history.gpu_util, min: 0, max: 100,
+#                   tone: amber, showValue: true}
+#         - component: meter
+#           span: 2
+#           props: {bind: live.cpu_temp, low: 40, high: 80, label: "CPU TEMP",
+#                   unit: "°C"}
+# Each component has its own prop vocabulary (see web/registry/index.json,
+# generated by tools/extract-reg.py); the per-slug validators below normalize
+# `props`. Data binding (`bind`, `tone_if`) is resolved against the metrics
+# feed inside the page (JS), so Python only validates structure here.
+
+_GAUGE_TONES = ("mint", "amber", "red", "grey")   # EvaGaugeTone (progress/meter/…)
+_GAUGE_SIZES = ("sm", "md", "lg")                 # EvaGaugeSize
+_TONE_IF_OPS = (">", ">=", "<", "<=", "==", "!=")
+
+
+def _norm_tone_if(val):
+    """Normalize `tone_if: {path, op, value, tone?}`; None if malformed."""
+    if not isinstance(val, dict):
+        return None
+    path = _norm_text(val.get("path"))
+    op = _norm_text(val.get("op"))
+    thr = val.get("value")
+    if not path or op not in _TONE_IF_OPS or not is_number(thr):
+        return None
+    out = {"path": path, "op": op, "value": float(thr)}
+    tone = _norm_text(val.get("tone"))
+    if tone:
+        out["tone"] = tone
+    return out
+
+
+def _norm_progress_props(p):
+    """Validate EvaProgress props (subset); None if p is not a map."""
+    if not isinstance(p, dict):
+        return None
+    out = {}
+    label = _norm_text(p.get("label"))
+    if label:
+        out["label"] = label
+    bind = _norm_text(p.get("bind"))
+    if bind:
+        out["bind"] = bind
+    for k in ("min", "max", "value"):
+        if is_number(p.get(k)):
+            out[k] = float(p[k])
+    for k in ("showValue", "indeterminate", "box"):
+        if k in p:
+            out[k] = bool(p[k])
+    tone = _norm_text(p.get("tone"))
+    if tone in _GAUGE_TONES:
+        out["tone"] = tone
+    size = _norm_text(p.get("size"))
+    if size in _GAUGE_SIZES:
+        out["size"] = size
+    unit = _norm_text(p.get("unit"))  # KugisKiosk ext: "raw value + unit" readout
+    if unit:
+        out["unit"] = unit
+    tif = _norm_tone_if(p.get("tone_if"))
+    if tif:
+        out["tone_if"] = tif
+    return out
+
+
+def _norm_meter_props(p):
+    """Validate EvaMeter props (subset); None if p is not a map."""
+    if not isinstance(p, dict):
+        return None
+    out = {}
+    label = _norm_text(p.get("label"))
+    if label:
+        out["label"] = label
+    bind = _norm_text(p.get("bind"))
+    if bind:
+        out["bind"] = bind
+    for k in ("min", "max", "value", "low", "high", "optimum"):
+        if is_number(p.get(k)):
+            out[k] = float(p[k])
+    for k in ("showValue", "box"):
+        if k in p:
+            out[k] = bool(p[k])
+    tone = _norm_text(p.get("tone"))
+    if tone in _GAUGE_TONES:
+        out["tone"] = tone
+    size = _norm_text(p.get("size"))
+    if size in _GAUGE_SIZES:
+        out["size"] = size
+    unit = _norm_text(p.get("unit"))
+    if unit:
+        out["unit"] = unit
+    seg = p.get("segments")
+    if is_number(seg) and float(seg) > 0:
+        out["segments"] = int(seg)
+    tk = p.get("ticks")
+    if isinstance(tk, bool):
+        out["ticks"] = tk
+    elif is_number(tk) and float(tk) >= 1:
+        out["ticks"] = int(tk)
+    marks = p.get("marks")
+    if isinstance(marks, bool):
+        out["marks"] = marks
+    tif = _norm_tone_if(p.get("tone_if"))
+    if tif:
+        out["tone_if"] = tif
+    return out
+
+
+_COMPONENT_VALIDATORS = {
+    "progress": _norm_progress_props,
+    "meter": _norm_meter_props,
+    # Phase 1/2 add: line-chart, bar-chart, area-chart, stat-tile, badge,
+    # level-bars, waveform, … (one validator per slug; see registry index).
+}
+
+
+def _norm_component_item(it):
+    """Normalize one `{component, props, span}` item; None if unusable."""
+    if not isinstance(it, dict):
+        return None
+    slug = _norm_text(it.get("component"))
+    validator = _COMPONENT_VALIDATORS.get(slug)
+    if not slug or validator is None:
+        return None
+    props_raw = it.get("props")
+    if props_raw is None:
+        props_raw = {}
+    props = validator(props_raw)
+    if props is None:
+        return None
+    out = {"component": slug, "props": props}
+    span = it.get("span")
+    if isinstance(span, int) and not isinstance(span, bool):
+        out["span"] = max(1, min(12, span))
+    return out
+
+
+def normalize_web_layout(raw):
+    """Validate/normalize the `web_layout:` list into section dicts.
+
+    Returns a list where each entry is one of:
+      {"readouts"|"graphs": {"columns": int, "items": [...]}}
+      {"checks": {"columns": int}}
+      {"alerts": bool}
+    Unusable entries are dropped. An empty result means "use the default".
+    """
+    if not isinstance(raw, list):
+        return []
+    out = []
+    for entry in raw:
+        if isinstance(entry, str):  # shorthand: `- checks` -> {"checks": None}
+            entry = {entry: None}
+        if not isinstance(entry, dict) or len(entry) != 1:
+            continue
+        (key, val), = entry.items()
+        if key in ("readouts", "graphs"):
+            if not isinstance(val, dict):
+                val = {}
+            cols = _clamp_cols(val.get("columns"), 3 if key == "readouts" else 2)
+            items = []
+            raw_items = val.get("items")
+            if isinstance(raw_items, list):
+                norm = _norm_readout_item if key == "readouts" else _norm_graph_item
+                for it in raw_items:
+                    n = norm(it)
+                    if n is not None:
+                        items.append(n)
+            out.append({key: {"columns": cols, "items": items}})
+        elif key == "checks":
+            if val is None:
+                cols = 3
+            elif isinstance(val, dict):
+                cols = _clamp_cols(val.get("columns"), 3)
+            else:
+                cols = _clamp_cols(val, 3)
+            out.append({"checks": {"columns": cols}})
+        elif key == "alerts":
+            out.append({"alerts": True if val is None else bool(val)})
+        elif key == "components":
+            if not isinstance(val, dict):
+                val = {}
+            cols = _clamp_cols(val.get("columns"), 2)
+            items = []
+            raw_items = val.get("items")
+            if isinstance(raw_items, list):
+                for it in raw_items:
+                    n = _norm_component_item(it)
+                    if n is not None:
+                        items.append(n)
+            out.append({"components": {"columns": cols, "items": items}})
+    return out
+
+
+def default_web_layout(cfg):
+    """Fallback layout reproducing the original fixed dashboard (readouts 3 /
+    checks 3 / graphs 2 / alerts) used when `web_layout:` is not configured."""
+    readouts = cfg.get("web_readouts") or DEFAULT_WEB_READOUTS
+    graphs = cfg.get("web_graphs") or DEFAULT_WEB_GRAPHS
+    r_items = [n for n in (_norm_readout_item(r) for r in readouts) if n is not None]
+    g_items = [n for n in (_norm_graph_item(g) for g in graphs) if n is not None]
+    return [
+        {"readouts": {"columns": 3, "items": r_items}},
+        {"checks": {"columns": 3}},
+        {"graphs": {"columns": 2, "items": g_items}},
+        {"alerts": True},
+    ]
 
 
 def compile_layout(layout) -> list[dict]:
@@ -530,6 +934,16 @@ def load_config() -> dict:
     cfg["padding"] = max(0, int(cfg["padding"]))
     cfg["edge_padding"] = max(0, int(cfg["edge_padding"]))
     cfg["column_gap"] = max(0, int(cfg["column_gap"]))
+
+    # EVA-UI WebView mode
+    mode = str(cfg.get("ui_mode", "native")).strip().lower()
+    cfg["ui_mode"] = mode if mode in ("native", "web") else "native"
+    theme = str(cfg.get("web_theme", "original")).strip().lower()
+    cfg["web_theme"] = theme if theme in WEB_THEMES else "original"
+    for key in ("web_readouts", "web_graphs"):
+        val = cfg.get(key)
+        cfg[key] = val if isinstance(val, list) else []
+    cfg["web_layout"] = normalize_web_layout(cfg.get("web_layout"))
     return cfg
 
 
@@ -578,6 +992,9 @@ class KugisKiosk(Gtk.Application):
             self.cfg = dict(DEFAULT_CONFIG)
         self.lines = compile_layout(self.cfg["layout"])
         self.area = None
+        self.webview = None
+        self._mode = "web" if (WEBKIT_AVAILABLE and self.cfg["ui_mode"] == "web") else "native"
+        self._switch_btn = None
         self._config_mtime = file_mtime(CONFIG_PATH)
         self._watch_id = 0
         # Strata metrics cache (updated by background thread)
@@ -605,13 +1022,26 @@ class KugisKiosk(Gtk.Application):
         win = Gtk.ApplicationWindow(application=self, title="KugisKiosk")
         win.set_decorated(False)
         win.set_default_size(720, 1280)
+        self.win = win
+
+        # Root overlay: the Cairo area and the WebView stack on top of each
+        # other; only one is visible at a time (see _apply_mode).
+        overlay = Gtk.Overlay()
+        self.overlay = overlay
 
         area = Gtk.DrawingArea()
         area.set_draw_func(self._on_draw)
         area.set_hexpand(True)
         area.set_vexpand(True)
         self.area = area
-        win.set_child(area)
+        overlay.set_child(area)
+
+        if WEBKIT_AVAILABLE:
+            self._build_webview()
+            # Add the webview as an overlay sibling of the Cairo area; only
+            # one is visible at a time (see _apply_mode).
+            if self.webview is not None and self.overlay is not None:
+                self.overlay.add_overlay(self.webview)
 
         key = Gtk.EventControllerKey()
 
@@ -624,13 +1054,29 @@ class KugisKiosk(Gtk.Application):
                 self._metrics_poke.set()
                 self._checks_poke.set()
                 return True
+            if keyval in (Gdk.KEY_w, Gdk.KEY_W):
+                self._toggle_mode()
+                return True
             return False
 
         key.connect("key-pressed", on_key)
         win.add_controller(key)
 
+        # Bottom-right switch button (native <-> EVA-UI WebView).
+        if WEBKIT_AVAILABLE:
+            btn = Gtk.Button(label="EVA-UI" if self._mode == "native" else "NATIVE")
+            btn.add_css_class("kk-switch")
+            btn.connect("clicked", lambda _b: self._toggle_mode())
+            self._switch_btn = btn
+            self._apply_button_align()
+            overlay.add_overlay(btn)
+            self._install_css()
+
+        win.set_child(overlay)
         win.present()
         win.fullscreen()
+
+        self._apply_mode()
 
         # Poll the config file; data sources run on their own intervals.
         self._watch_id = GLib.timeout_add(1000, self._on_watch)
@@ -643,7 +1089,8 @@ class KugisKiosk(Gtk.Application):
             f"metrics={self.cfg['metrics_url'] or '(off)'} "
             f"metrics_interval={self.cfg['metrics_interval_seconds']}s "
             f"checks={len(self.cfg['checks'])} "
-            f"checks_interval={self.cfg['checks_interval_seconds']}s",
+            f"checks_interval={self.cfg['checks_interval_seconds']}s "
+            f"mode={self._mode} webkit={'on' if WEBKIT_AVAILABLE else 'off'}",
             file=sys.stderr,
         )
 
@@ -655,6 +1102,178 @@ class KugisKiosk(Gtk.Application):
             print("KugisKiosk: config changed — reloading", file=sys.stderr)
             self._reload_config()
         return True
+
+    # --- EVA-UI WebView mode -------------------------------------------------
+
+    def _install_css(self):
+        """Style the switch button (kiosk-wide CSS provider)."""
+        # Dark, amber-accented button so it reads on both the native (dark
+        # blue) and EVA-UI (near-black) themes. GTK4 themes paint buttons with
+        # gradients/shadows, so we clear those explicitly.
+        css = b"""
+        .kk-switch {
+            margin: 18px;
+            padding: 10px 24px;
+            min-width: 130px;
+            min-height: 34px;
+            font-family: 'Barlow Condensed', 'Share Tech Mono', monospace;
+            font-weight: 700;
+            font-size: 21px;
+            letter-spacing: 0.10em;
+            background-image: none;
+            background-color: rgba(8, 6, 9, 0.88);
+            color: #f08724;
+            border: 2px solid #f08724;
+            border-radius: 6px;
+            box-shadow: none;
+            text-shadow: none;
+            outline: none;
+        }
+        .kk-switch:hover {
+            background-color: rgba(240, 135, 36, 0.18);
+        }
+        .kk-switch:active {
+            background-color: rgba(240, 135, 36, 0.32);
+        }
+        """
+        provider = Gtk.CssProvider()
+        provider.load_from_data(css)
+        # GTK4: use a numeric priority (600 = application, above theme).
+        Gtk.StyleContext.add_provider_for_display(
+            Gdk.Display.get_default(), provider, 600
+        )
+
+    def _build_webview(self):
+        """Create the WebKitWebView and its JS bridge (once)."""
+        if self.webview is not None:
+            return
+        ucm = _WebKit.UserContentManager()
+        ucm.register_script_message_handler("kugi")
+        ucm.connect("script-message-received::kugi", self._on_js_message)
+        self.webview = _WebKit.WebView(user_content_manager=ucm)
+        # Fill the whole overlay area.
+        self.webview.set_hexpand(True)
+        self.webview.set_vexpand(True)
+        self.webview.set_halign(Gtk.Align.FILL)
+        self.webview.set_valign(Gtk.Align.FILL)
+        settings = self.webview.get_settings()
+        try:
+            settings.set_property("enable-javascript", True)
+            settings.set_property("enable-webaudio", True)
+            # A kiosk has no user gesture; allow audio cues without one.
+            settings.set_property("media-playback-requires-user-gesture", False)
+            settings.set_property("enable-developer-extras", True)
+            # The page is loaded from file://; let it pull its sibling css/js.
+            for prop in ("allow-file-access-from-file-urls",
+                         "allow-universal-access-from-file-urls"):
+                try:
+                    settings.set_property(prop, True)
+                except Exception:
+                    pass
+        except Exception as exc:
+            print(f"KugisKiosk: webkit settings: {exc}", file=sys.stderr)
+        index = WEB_DIR / "index.html"
+        if index.exists():
+            # Pass the orientation as a URL fragment so the page can rotate
+            # before its first paint (see the head script in index.html).
+            orient = str(self.cfg.get("orientation", "portrait")).strip().lower()
+            self.webview.load_uri(f"{index.as_uri()}#{orient}")
+        else:
+            print(
+                f"KugisKiosk: web page missing ({index}), web mode unavailable",
+                file=sys.stderr,
+            )
+        # Redraw graphs when the page resizes (canvas needs re-rasterising).
+        self.webview.connect("load-changed", self._on_webview_load)
+        self.webview.connect("load-failed", self._on_webview_load_failed)
+
+    def _on_webview_load_failed(self, _view, event, failing_uri, error):
+        print(
+            f"KugisKiosk: webview load FAILED ({failing_uri}): {error.message}",
+            file=sys.stderr,
+        )
+        return False  # let the default handler run too
+
+    def _on_webview_load(self, _view, event):
+        if event == _WebKit.LoadEvent.FINISHED:
+            self._push_web_state()
+
+    def _on_js_message(self, _ucm, message):
+        try:
+            value = message.get_js_value()
+            text = value.to_string()
+            data = json.loads(text)
+        except Exception:
+            return
+        if isinstance(data, dict) and data.get("type") == "ready":
+            print("KugisKiosk: webview JS ready", file=sys.stderr)
+            self._push_web_state()
+
+    def _web_payload(self):
+        """Build the JSON payload the web page consumes."""
+        cfg = self.cfg
+        web_layout = cfg.get("web_layout") or default_web_layout(cfg)
+        return {
+            "metrics": self.metrics_data,
+            "checks": self.check_results,
+            "check_urls": cfg.get("checks") or {},
+            "meta": {
+                "metrics_url": cfg.get("metrics_url") or "",
+                "metrics_error": self.metrics_error,
+            },
+            "web_layout": web_layout,
+            "theme": cfg.get("web_theme", "original"),
+            "orient": cfg.get("orientation", "portrait"),
+        }
+
+    def _push_web_state(self):
+        """Send the current data + config to the web page (web mode only)."""
+        if self._mode != "web" or self.webview is None:
+            return
+        payload = json.dumps(self._web_payload(), ensure_ascii=False)
+        try:
+            # JSON is a valid JS expression, so inject it directly.
+            self.webview.evaluate_javascript(
+                f"window.__kugiUpdate({payload})", -1, None, None, None, None, None
+            )
+        except Exception as exc:
+            print(f"KugisKiosk: web push failed: {exc}", file=sys.stderr)
+
+    def _apply_mode(self):
+        """Show the native Cairo area or the WebView; update the button label."""
+        if self.area is None:
+            return
+        show_web = self._mode == "web" and self.webview is not None
+        self.area.set_visible(not show_web)
+        if self.webview is not None:
+            self.webview.set_visible(show_web)
+        if show_web:
+            self._push_web_state()
+        if self._switch_btn is not None:
+            self._switch_btn.set_label("NATIVE" if show_web else "EVA-UI")
+        print(f"KugisKiosk: mode={'web (EVA-UI)' if show_web else 'native'}", file=sys.stderr)
+
+    def _toggle_mode(self):
+        if not WEBKIT_AVAILABLE or self.webview is None:
+            return
+        self._mode = "native" if self._mode == "web" else "web"
+        self._apply_mode()
+
+    def _apply_button_align(self):
+        """Keep the switch button in the logical bottom-right corner for the
+        current orientation (the physical corner rotates with the content)."""
+        if self._switch_btn is None:
+            return
+        halign, valign = BUTTON_ALIGN.get(
+            str(self.cfg.get("orientation", "portrait")).strip().lower(),
+            (Gtk.Align.END, Gtk.Align.END),
+        )
+        self._switch_btn.set_halign(halign)
+        self._switch_btn.set_valign(valign)
+        # The button is already allocated once the window is up; changing its
+        # alignment alone does not re-position an Overlay child, so force a
+        # relayout (this is why a config hot-reload moves the button).
+        self._switch_btn.queue_resize()
 
     def do_shutdown(self):
         # Graceful stop: wake both worker threads so they exit promptly.
@@ -678,8 +1297,15 @@ class KugisKiosk(Gtk.Application):
         self.cfg = cfg
         self._config_mtime = file_mtime(CONFIG_PATH)
         self.lines = compile_layout(self.cfg["layout"])
+        # Follow the config's ui_mode when it changes (unless the user just
+        # flipped the button this session — config wins on reload).
+        if WEBKIT_AVAILABLE:
+            self._mode = "web" if cfg.get("ui_mode") == "web" else "native"
         if self.area:
             self.area.queue_draw()
+        self._apply_button_align()
+        self._apply_mode()
+        self._push_web_state()
 
     # --- Strata metrics ---------------------------------------------------
 
@@ -841,6 +1467,8 @@ class KugisKiosk(Gtk.Application):
     def _request_draw(self) -> bool:
         if self.area:
             self.area.queue_draw()
+        if self._mode == "web":
+            self._push_web_state()
         return False
 
     def _resolve_metric(self, path: str, include_name: bool = True) -> str:

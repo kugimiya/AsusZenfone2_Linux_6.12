@@ -29,11 +29,205 @@ checks: {}                        # {name: url} HTTP-проверки
 checks_interval_seconds: 10       # период опроса checks (min 1)
 checks_timeout_seconds: 4         # таймаут одного запроса (min 0.5)
 layout: [...]                     # см. ниже
+ui_mode: native                   # native | web  (какой UI стартовать)
+web_theme: original               # original | modern | mono  (тема EVA-UI)
+web_readouts: []                  # плитки метрик для web-режима (пусто = дефолт)
+web_graphs: []                    # графики для web-режима (пусто = дефолт)
 ```
 
 The app watches `~/.kugikiosk.yaml`; edit it and the UI updates (recompile
 layout, restyle). A missing file is created with defaults. Keys `R` / `F5`
-reload, `Esc` / `Q` quit.
+reload, `Esc` / `Q` quit, `W` переключает native ↔ EVA-UI.
+
+## EVA-UI WebView mode
+
+KugisKiosk can render its dashboard two ways and switch between them live:
+
+- **native** — the original Cairo-drawn layout (always available).
+- **web** — an [EVA-UI](https://www.ff.bio/ui/evangelion)-styled page rendered
+  by an embedded WebKitGTK (GTK4 API). Requires the `webkit2gtk-6.0` package;
+  without it the web mode is unavailable and the switch button is hidden.
+
+A **SWITCH** button (also key `W`) toggles between the native layout and the
+EVA-UI page. The button label shows the mode you would switch *to*
+(`EVA-UI` while native, `NATIVE` while web).
+
+`orientation` rotates **both** modes: the native Cairo layout and the EVA-UI
+page (the page rotates its root to match, dimensions swap for landscape).
+The SWITCH button marks the content's bottom-right corner, so it follows the
+rotation too — its physical corner is BR / TL / BL / TR for
+portrait / portrait-flipped / landscape / landscape-flipped. Changing
+`orientation` in the config hot-reloads and moves the button accordingly.
+
+The web page (`web/index.html` + `web/css/*`, extracted from the EVA-UI
+shadcn registry, MIT) shows:
+
+- a header plate (NOMINAL / ALERT / STANDBY / FEED DOWN),
+- stat tiles for the metrics you list in `web_readouts`,
+- one card per HTTP check with its response code and a status plate,
+- canvas line charts for the series in `web_graphs`,
+- emergency alert banners for failing checks / a dead feed.
+
+Data is pushed from the app into the page on every metrics/check fetch via
+`WebKitWebView.evaluate_javascript` — the page never fetches anything itself.
+
+```yaml
+ui_mode: web            # start in EVA-UI mode
+web_theme: original     # original | modern | mono
+web_readouts:           # stat tiles (label shown; value from `path`)
+  - {path: live.state, label: STATE}
+  - {path: live.phase, label: PHASE}
+  - {path: live.elapsed_s, label: ELAPSED, unit: s}
+web_graphs:             # line charts
+  - {path: history.gpu_util, label: GPU UTIL, min: 0, max: 100, unit: "%"}
+  - {path: history.cpu, label: CPU, min: 0, max: 100, unit: "%"}
+```
+
+### Web layout (`web_layout`)
+
+By default the page shows a fixed dashboard: readouts (3 col) → checks
+(3 col) → graphs (2 col) → alerts. `web_layout` lets you control the
+**order, column counts and contents** of those sections from YAML. Each list
+entry is one section:
+
+```yaml
+web_layout:
+  - readouts:                    # row of stat tiles
+      columns: 3
+      items:
+        - {path: live.state, label: STATE}
+        - {path: live.phase, label: PHASE, tone: warn}
+        - {path: live.elapsed_s, label: ELAPSED, unit: s}
+  - graphs:                      # line charts
+      columns: 2
+      items:
+        - {path: history.gpu_util, label: GPU UTIL, min: 0, max: 100, unit: "%"}
+        # two curves on ONE chart (shared y-axis):
+        - label: GPU / CPU
+          min: 0
+          max: 100
+          series:
+            - {path: history.gpu_util, label: GPU, unit: "%"}
+            - {path: history.cpu, label: CPU, color: "#5ee39b", unit: "%"}
+  - checks:                      # HTTP check cards (built from the `checks:` map)
+      columns: 3
+  - alerts: true                 # show / hide the alert banner
+```
+
+- The **order** of list entries is the on-screen section order (graphs first,
+  readouts last, whatever you like).
+- `columns` (1–12) sets that section's grid width; omitted → the default
+  (readouts 3, graphs 2, checks 3, components 2).
+- `readouts` / `graphs` items take the same keys as `web_readouts` /
+  `web_graphs` (`path`, `label`, `unit`, `min`, `max`, plus `tone` / `caption`
+  for readouts).
+- A `graphs` item is either **single-source** (`path: …` → one curve) or
+  **multi-source** (`series: [{path, label, color, unit}, …]` → several curves
+  drawn on one chart over a shared y-axis). On a multi-source item `min`/`max`
+  set the shared axis bounds (omit → autoscale across all curves); each curve
+  takes `path`, `label`, `unit` and an optional `color` — a CSS color or a
+  `var(--eu-…)` theme variable, defaulting to a cycled palette (amber → mint →
+  red → ink). Multi-source charts get a colour-keyed legend (label + latest
+  value) in the card header. Best for metrics on the same scale (GPU% + CPU%);
+  for different scales keep them as separate single-source charts.
+- `checks` cards are generated from the `checks:` map automatically; `columns`
+  only sets the grid width.
+- `alerts: false` (or leaving the section out) hides the alert banner.
+- `components` renders EVA-UI widgets (gauges now, charts/tiles in later
+  phases) from a catalog — see the **EVA-UI components** section below.
+- With `web_layout` empty or absent the page falls back to the default
+  dashboard built from `web_readouts` / `web_graphs`, so those keys keep
+  working on their own.
+
+> Note: web charts autoscale (the series is stretched to the width). The
+> native `step:` ribbon mode is Cairo-only and does not apply to the web.
+
+### EVA-UI components (`components`)
+
+The `components` section renders generic EVA-UI widgets from a catalog. Each
+item is `{component, props, span}`:
+
+```yaml
+web_layout:
+  - graphs: { … }
+  - components:
+      columns: 2                # grid columns (1–12, default 2)
+      items:
+        # linear gauge, amber fill, bound to the newest GPU sample
+        - {component: progress, props: {label: GPU LOAD, bind: history.gpu_util, min: 0, max: 100, tone: amber, showValue: true}}
+        # same path, but the tone flips to red only above 90
+        - {component: progress, props: {label: GPU ALERT, bind: history.gpu_util, min: 0, max: 100, showValue: true, size: sm, tone_if: {path: history.gpu_util, op: ">", value: 90, tone: red}}}
+        # segmented meter: mint inside 30..80, amber outside
+        - {component: meter, props: {label: CPU LOAD, bind: history.cpu, min: 0, max: 100, low: 30, high: 80, segments: 10, showValue: true}}
+```
+
+| Item key | Meaning |
+| --- | --- |
+| `component` | catalog slug; unknown slugs are dropped |
+| `props` | component props — validated; invalid values are dropped |
+| `span` | optional 1–12 column span for this item (default 1) |
+
+**Data binding** is resolved inside the page on every data tick — the app only
+validates the structure, it never evaluates `bind`/`tone_if`:
+
+- `bind: <dotted.path>` — take the value from the metrics feed. A **history
+  array** (`history.gpu_util` — the same path a graph series uses) collapses to
+  its **last finite sample** (the newest value); a plain scalar passes through;
+  numeric strings are coerced. Use a static `value:` for a fixed number.
+- `unit: <s>` — KugisKiosk extension: show the raw value plus the unit
+  (`64 °C`). Without `unit` the readout is a percentage of `min`..`max` (`78%`).
+- `tone_if: {path, op, value, tone}` — override `tone` when `op`
+  (`>` `>=` `<` `<=` `==` `!=`) holds against `path`; wins over a static
+  `tone` when it fires.
+
+#### Catalog
+
+Phase 0 ships two gauges; charts, tiles and the rest land in later phases.
+
+**`progress`** — a linear gauge (`EvaProgress`):
+
+| Prop | Values |
+| --- | --- |
+| `value` \| `bind` | number \| feed path |
+| `min`, `max` | number (default 0..100) |
+| `label` | text |
+| `showValue` | bool |
+| `tone` | `mint` \| `amber` \| `red` \| `grey` (default `mint`) |
+| `size` | `sm` \| `md` \| `lg` |
+| `indeterminate`, `box` | bool |
+| `unit`, `tone_if` | see above |
+
+**`meter`** — a ranged / segmented gauge (`EvaMeter`):
+
+| Prop | Values |
+| --- | --- |
+| `value` \| `bind` | number \| feed path |
+| `min`, `max` | number (default 0..100) |
+| `low`, `high`, `optimum` | number (band markers / optimum point) |
+| `label` | text |
+| `showValue`, `box` | bool |
+| `segments` | int > 0 — discrete cells (omit → continuous fill) |
+| `ticks` | `true` \| int ≥ 1 |
+| `marks` | bool — show `low`/`high` markers (default: on when `low`/`high` set) |
+| `tone` | `mint` \| `amber` \| `red` \| `grey` (overrides the auto tone) |
+| `size` | `sm` \| `md` \| `lg` |
+| `unit`, `tone_if` | see above |
+
+A meter's tone follows its **level** (the HTML `<meter>` region algorithm):
+inside the `low`..`high` band → *optimum* (`mint`), outside → *suboptimal*
+(`amber`). Placing `optimum` outside the band unlocks the *critical* (`red`)
+zone. An explicit `tone` always wins; with no `low`/`high` set everything reads
+`mint`.
+
+Install the web engine (one-time):
+
+```sh
+sudo apk add webkit2gtk-6.0 font-barlow font-share-tech-mono-nerd
+```
+
+`web/css/` holds the EVA-UI stylesheets (`evangelion.css`,
+`evangelion-themes.css`, `evangelion-meter.css`, `evangelion-sync.css`)
+pulled from the registry; re-extract them if the kit is updated.
 
 ### Layout blocks
 

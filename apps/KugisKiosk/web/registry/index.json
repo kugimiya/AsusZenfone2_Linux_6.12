@@ -1,0 +1,2925 @@
+{
+  "generated": "2026-12-12T19:27:43+00:00",
+  "source": "https://www.ff.bio/r/eva-<slug>.json",
+  "count": 42,
+  "components": {
+    "accordion": {
+      "name": "eva-accordion",
+      "title": "Accordion",
+      "type": "registry:block",
+      "category": "display",
+      "description": "Expandable stacked sections. Styled markup on @ui-sdk/react primitives; the styles come with eva-ui. Copy the markup from the docs page.",
+      "propsSource": "@ui-sdk/react (npm pkg; thin manifest)",
+      "interfaces": [],
+      "props": [],
+      "enums": {},
+      "classes": []
+    },
+    "alert-dialog": {
+      "name": "eva-alert-dialog",
+      "title": "Alert Dialog",
+      "type": "registry:block",
+      "category": "overlay",
+      "description": "Confirmation modal for destructive actions. Styled markup on @ui-sdk/react primitives; the styles come with eva-ui. Copy the markup from the docs page.",
+      "propsSource": "@ui-sdk/react (npm pkg; thin manifest)",
+      "interfaces": [],
+      "props": [],
+      "enums": {},
+      "classes": []
+    },
+    "alert-flash": {
+      "name": "eva-alert-flash",
+      "title": "Alert Flash",
+      "type": "registry:block",
+      "category": "overlay",
+      "description": "A full-screen alarm card: a huge word scrolls through a band while chevron tapes, kanji plates and tags blink. Three looks: emergency, danger and alert.",
+      "propsSource": "inline TSX",
+      "interfaces": [
+        "EvaAlertFlashProps"
+      ],
+      "props": [
+        {
+          "name": "variant",
+          "type": "AlertFlashVariant",
+          "required": false,
+          "doc": "",
+          "default": "\"emergency\""
+        },
+        {
+          "name": "open",
+          "type": "boolean",
+          "required": false,
+          "doc": "shown or not; a change to true restarts the card",
+          "default": "true"
+        },
+        {
+          "name": "word",
+          "type": "string",
+          "required": false,
+          "doc": "the big word; defaults to the variant name in capitals"
+        },
+        {
+          "name": "jp",
+          "type": "string",
+          "required": false,
+          "doc": "the kanji on the plates"
+        },
+        {
+          "name": "tag",
+          "type": "string",
+          "required": false,
+          "doc": "small outlined tag (danger corners, alert caution bar)"
+        },
+        {
+          "name": "speed",
+          "type": "number",
+          "required": false,
+          "doc": "word band scroll speed, in word lengths per second; 0 holds it still"
+        },
+        {
+          "name": "align",
+          "type": "\"marquee\" | \"center\"",
+          "required": false,
+          "doc": "\"marquee\" repeats the word across the band; \"center\" sets it once, centred and still, between the plates",
+          "default": "\"marquee\""
+        },
+        {
+          "name": "rate",
+          "type": "number",
+          "required": false,
+          "doc": "blinks per second, at most 3"
+        },
+        {
+          "name": "duration",
+          "type": "number",
+          "required": false,
+          "doc": "closes itself after this many ms; omit to stay until `open` is false"
+        },
+        {
+          "name": "onDone",
+          "type": "() => void",
+          "required": false,
+          "doc": ""
+        },
+        {
+          "name": "contained",
+          "type": "boolean",
+          "required": false,
+          "doc": "draw inside the parent box instead of over the whole screen",
+          "default": "false"
+        },
+        {
+          "name": "className",
+          "type": "string",
+          "required": false,
+          "doc": ""
+        },
+        {
+          "name": "style",
+          "type": "CSSProperties",
+          "required": false,
+          "doc": ""
+        }
+      ],
+      "enums": {},
+      "classes": [
+        "eu-af-word",
+        "eu-af-plate",
+        "eu-af",
+        "eu-af-row",
+        "eu-af-row-top",
+        "eu-af-chev",
+        "eu-af-blinker",
+        "eu-af-plates",
+        "eu-af-drift-r",
+        "eu-af-band",
+        "eu-af-track",
+        "eu-af-row-bot",
+        "eu-af-tag",
+        "eu-af-plates-solo",
+        "eu-af-tape",
+        "eu-af-diamond",
+        "eu-af-fader",
+        "eu-af-caution",
+        "eu-af-caution-bar",
+        "eu-af-caution-tag",
+        "eu-shell"
+      ]
+    },
+    "alert": {
+      "name": "eva-alert",
+      "title": "Alert",
+      "type": "registry:block",
+      "category": "display",
+      "description": "Status and emergency banners. Styled markup on @ui-sdk/react primitives; the styles come with eva-ui. Copy the markup from the docs page.",
+      "propsSource": "@ui-sdk/react (npm pkg; thin manifest)",
+      "interfaces": [],
+      "props": [],
+      "enums": {},
+      "classes": []
+    },
+    "area-chart": {
+      "name": "eva-area-chart",
+      "title": "Area Chart",
+      "type": "registry:block",
+      "category": "telemetry",
+      "description": "Area charts in the manner of shadcn/ui's: curves, stacking, axes, legend, tooltip and a range toggle, recoloured by theme.",
+      "propsSource": "inline TSX",
+      "interfaces": [
+        "EvaAreaChartProps"
+      ],
+      "props": [
+        {
+          "name": "data",
+          "type": "AreaDatum[]",
+          "required": true,
+          "doc": ""
+        },
+        {
+          "name": "xKey",
+          "type": "string",
+          "required": true,
+          "doc": "the field holding the x label"
+        },
+        {
+          "name": "series",
+          "type": "AreaSeries[]",
+          "required": true,
+          "doc": ""
+        },
+        {
+          "name": "curve",
+          "type": "AreaCurve",
+          "required": false,
+          "doc": "",
+          "default": "\"natural\""
+        },
+        {
+          "name": "stacked",
+          "type": "boolean",
+          "required": false,
+          "doc": "areas sit on top of each other",
+          "default": "false"
+        },
+        {
+          "name": "expanded",
+          "type": "boolean",
+          "required": false,
+          "doc": "stacked and scaled to 100% at every x",
+          "default": "false"
+        },
+        {
+          "name": "axes",
+          "type": "boolean",
+          "required": false,
+          "doc": "y axis with ticks; the x axis is always labelled",
+          "default": "false"
+        },
+        {
+          "name": "legend",
+          "type": "boolean",
+          "required": false,
+          "doc": "",
+          "default": "false"
+        },
+        {
+          "name": "height",
+          "type": "number",
+          "required": false,
+          "doc": "svg plot height, px",
+          "default": "220"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "required": false,
+          "doc": ""
+        },
+        {
+          "name": "titleJp",
+          "type": "string",
+          "required": false,
+          "doc": ""
+        },
+        {
+          "name": "description",
+          "type": "string",
+          "required": false,
+          "doc": ""
+        },
+        {
+          "name": "footer",
+          "type": "ReactNode",
+          "required": false,
+          "doc": "a line under the chart, e.g. \"Trending up by 5.2% this month\""
+        },
+        {
+          "name": "footerNote",
+          "type": "ReactNode",
+          "required": false,
+          "doc": ""
+        },
+        {
+          "name": "ranges",
+          "type": "{ label: string; points: number }[]",
+          "required": false,
+          "doc": "a range toggle in the header; each keeps the last `points` rows"
+        },
+        {
+          "name": "formatX",
+          "type": "(v: number | string) => string",
+          "required": false,
+          "doc": "",
+          "default": "(v) => String(v)"
+        },
+        {
+          "name": "formatY",
+          "type": "(v: number) => string",
+          "required": false,
+          "doc": "",
+          "default": "(v) => (Math.abs(v) >= 1000 ? `${(v / 1000).toFixed(1)}k` : String(Math.round(v)))"
+        },
+        {
+          "name": "className",
+          "type": "string",
+          "required": false,
+          "doc": ""
+        }
+      ],
+      "enums": {},
+      "classes": [
+        "eu-ac",
+        "eu-ac-head",
+        "eu-ac-titles",
+        "eu-ac-title",
+        "eu-ac-jp",
+        "eu-ac-desc",
+        "eu-ac-ranges",
+        "eu-ac-range",
+        "eu-ac-plot",
+        "eu-ac-grid",
+        "eu-ac-tick",
+        "eu-ac-series",
+        "eu-ac-area",
+        "eu-ac-line",
+        "eu-ac-cursor",
+        "eu-ac-tip",
+        "eu-ac-tip-x",
+        "eu-ac-tip-row",
+        "eu-ac-legend",
+        "eu-ac-foot",
+        "eu-ac-foot-main",
+        "eu-ac-foot-note"
+      ]
+    },
+    "badge": {
+      "name": "eva-badge",
+      "title": "Badge",
+      "type": "registry:block",
+      "category": "display",
+      "description": "Status labels. Styled markup on @ui-sdk/react primitives; the styles come with eva-ui. Copy the markup from the docs page.",
+      "propsSource": "@ui-sdk/react (npm pkg; thin manifest)",
+      "interfaces": [],
+      "props": [],
+      "enums": {},
+      "classes": []
+    },
+    "bar-chart": {
+      "name": "eva-bar-chart",
+      "title": "Bar Chart",
+      "type": "registry:block",
+      "category": "telemetry",
+      "description": "Original: a leaning green energy plate with amber capsule columns and tick rulers. Modern and Mono: a shadcn bar chart card.",
+      "propsSource": "inline TSX",
+      "interfaces": [
+        "EvaBarChartProps"
+      ],
+      "props": [
+        {
+          "name": "data",
+          "type": "AreaDatum[]",
+          "required": true,
+          "doc": ""
+        },
+        {
+          "name": "xKey",
+          "type": "string",
+          "required": true,
+          "doc": ""
+        },
+        {
+          "name": "series",
+          "type": "AreaSeries[]",
+          "required": true,
+          "doc": "stacked bottom to top in order"
+        },
+        {
+          "name": "highlight",
+          "type": "number[]",
+          "required": false,
+          "doc": "column indices drawn as amber capsule stacks (Original) or accent bars (Modern, Mono)",
+          "default": "[]"
+        },
+        {
+          "name": "warn",
+          "type": "number",
+          "required": false,
+          "doc": "a column total at or past this turns amber"
+        },
+        {
+          "name": "alert",
+          "type": "number",
+          "required": false,
+          "doc": "a column total at or past this turns red"
+        },
+        {
+          "name": "spike",
+          "type": "boolean",
+          "required": false,
+          "doc": "Spike: the columns slam up left to right in about 300 ms, each striking white as it lands at 94% to 106% of the plot (past the ceiling is clipped), then keep jittering like live data while the alert columns flash, until it is reset. Pass false (rather than leaving it out) to draw the calm scale the spike needs before it happens."
+        },
+        {
+          "name": "spikeScale",
+          "type": "number",
+          "required": false,
+          "doc": "headroom for the spike: the tallest resting column sits at 1/spikeScale of the plot (default 2.8, about a third)",
+          "default": "2.8"
+        },
+        {
+          "name": "status",
+          "type": "BarStatus[]",
+          "required": false,
+          "doc": "status lines in the header, e.g. { label: \"RADIATION\", value: \"NEGATIVE\" }"
+        },
+        {
+          "name": "tags",
+          "type": "string[]",
+          "required": false,
+          "doc": "outlined tags under the plot"
+        },
+        {
+          "name": "axes",
+          "type": "boolean",
+          "required": false,
+          "doc": "y axis with ticks",
+          "default": "false"
+        },
+        {
+          "name": "legend",
+          "type": "boolean",
+          "required": false,
+          "doc": "",
+          "default": "false"
+        },
+        {
+          "name": "height",
+          "type": "number",
+          "required": false,
+          "doc": "",
+          "default": "240"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "required": false,
+          "doc": ""
+        },
+        {
+          "name": "titleJp",
+          "type": "string",
+          "required": false,
+          "doc": ""
+        },
+        {
+          "name": "description",
+          "type": "string",
+          "required": false,
+          "doc": ""
+        },
+        {
+          "name": "footer",
+          "type": "ReactNode",
+          "required": false,
+          "doc": ""
+        },
+        {
+          "name": "footerNote",
+          "type": "ReactNode",
+          "required": false,
+          "doc": ""
+        },
+        {
+          "name": "ranges",
+          "type": "{ label: string; points: number }[]",
+          "required": false,
+          "doc": ""
+        },
+        {
+          "name": "formatX",
+          "type": "(v: number | string) => string",
+          "required": false,
+          "doc": "",
+          "default": "(v) => String(v)"
+        },
+        {
+          "name": "formatY",
+          "type": "(v: number) => string",
+          "required": false,
+          "doc": "",
+          "default": "(v) => (Math.abs(v) >= 1000 ? `${(v / 1000).toFixed(1)}k` : String(Math.round(v)))"
+        },
+        {
+          "name": "className",
+          "type": "string",
+          "required": false,
+          "doc": ""
+        }
+      ],
+      "enums": {},
+      "classes": [
+        "eu-ac",
+        "eu-bc",
+        "eu-ac-head",
+        "eu-ac-titles",
+        "eu-ac-title",
+        "eu-ac-jp",
+        "eu-ac-desc",
+        "eu-chart-status",
+        "eu-ac-ranges",
+        "eu-ac-range",
+        "eu-ac-plot",
+        "eu-bc-stop-top",
+        "eu-bc-stop-low",
+        "eu-ac-grid",
+        "eu-ac-tick",
+        "eu-bc-hover",
+        "eu-bc-bars",
+        "eu-bc-bar",
+        "eu-bc-impact",
+        "eu-bc-plate",
+        "eu-bc-guides",
+        "eu-bc-ruler",
+        "eu-bc-rise",
+        "eu-bc-step",
+        "eu-bc-caps",
+        "eu-bc-cap",
+        "eu-bc-ceiling",
+        "eu-bc-axis",
+        "eu-bc-axis-line",
+        "eu-bc-axis-line2",
+        "eu-bc-axis-tick",
+        "eu-bc-xlabel",
+        "eu-ac-tip",
+        "eu-ac-tip-x",
+        "eu-ac-tip-row",
+        "eu-chart-tags",
+        "eu-ac-legend",
+        "eu-ac-foot",
+        "eu-ac-foot-main",
+        "eu-ac-foot-note"
+      ]
+    },
+    "button": {
+      "name": "eva-button",
+      "title": "Button",
+      "type": "registry:block",
+      "category": "inputs",
+      "description": "Action buttons. Styled markup on @ui-sdk/react primitives; the styles come with eva-ui. Copy the markup from the docs page.",
+      "propsSource": "@ui-sdk/react (npm pkg; thin manifest)",
+      "interfaces": [],
+      "props": [],
+      "enums": {},
+      "classes": []
+    },
+    "card": {
+      "name": "eva-card",
+      "title": "Card",
+      "type": "registry:block",
+      "category": "display",
+      "description": "Episode title, monolith, and vote cards. Styled markup on @ui-sdk/react primitives; the styles come with eva-ui. Copy the markup from the docs page.",
+      "propsSource": "@ui-sdk/react (npm pkg; thin manifest)",
+      "interfaces": [],
+      "props": [],
+      "enums": {},
+      "classes": []
+    },
+    "checkbox": {
+      "name": "eva-checkbox",
+      "title": "Checkbox",
+      "type": "registry:block",
+      "category": "inputs",
+      "description": "Multi-select checklist switches. Styled markup on @ui-sdk/react primitives; the styles come with eva-ui. Copy the markup from the docs page.",
+      "propsSource": "@ui-sdk/react (npm pkg; thin manifest)",
+      "interfaces": [],
+      "props": [],
+      "enums": {},
+      "classes": []
+    },
+    "collapsible": {
+      "name": "eva-collapsible",
+      "title": "Collapsible",
+      "type": "registry:block",
+      "category": "display",
+      "description": "Toggleable content panel. Styled markup on @ui-sdk/react primitives; the styles come with eva-ui. Copy the markup from the docs page.",
+      "propsSource": "@ui-sdk/react (npm pkg; thin manifest)",
+      "interfaces": [],
+      "props": [],
+      "enums": {},
+      "classes": []
+    },
+    "connectors": {
+      "name": "eva-connectors",
+      "title": "Connectors",
+      "type": "registry:block",
+      "category": "telemetry",
+      "description": "A wall of chevron connectors that seat and sever in order, and scrolls sideways.",
+      "propsSource": "inline TSX",
+      "interfaces": [
+        "EvaConnectorsProps"
+      ],
+      "props": [
+        {
+          "name": "value",
+          "type": "string[]",
+          "required": false,
+          "doc": "ids of seated connectors; uncontrolled when omitted"
+        },
+        {
+          "name": "defaultValue",
+          "type": "string[]",
+          "required": false,
+          "doc": "seated ids when uncontrolled"
+        },
+        {
+          "name": "onValueChange",
+          "type": "(ids: string[]) => void",
+          "required": false,
+          "doc": ""
+        },
+        {
+          "name": "sweepKey",
+          "type": "string | number",
+          "required": false,
+          "doc": "change it to replay the sweep",
+          "default": "0"
+        },
+        {
+          "name": "sweepOnMount",
+          "type": "boolean",
+          "required": false,
+          "doc": "also play the sweep once on mount",
+          "default": "false"
+        },
+        {
+          "name": "interactive",
+          "type": "boolean",
+          "required": false,
+          "doc": "let a click seat or sever a single connector",
+          "default": "true"
+        },
+        {
+          "name": "variant",
+          "type": "\"slab\" | \"coupling\"",
+          "required": false,
+          "doc": "How a connector is drawn. \"slab\" (the default) is one bar that changes colour. \"coupling\" splits it into a plug and a socket: severed, the two halves stand apart; seating slides them together and latches them. /",
+          "default": "\"slab\""
+        },
+        {
+          "name": "traces",
+          "type": "boolean",
+          "required": false,
+          "doc": "the amber wiring behind the wall: buses, crossovers and their nodes",
+          "default": "true"
+        },
+        {
+          "name": "borderLine",
+          "type": "boolean",
+          "required": false,
+          "doc": "the BORDER-LINE plate across column c",
+          "default": "true"
+        },
+        {
+          "name": "absoluteLines",
+          "type": "boolean",
+          "required": false,
+          "doc": "the red ABSOLUTE-LINE leads and feeder, with their captions",
+          "default": "true"
+        },
+        {
+          "name": "labels",
+          "type": "\"all\" | \"codes\" | \"none\"",
+          "required": false,
+          "doc": "which text to print: everything, only the row numbers and codes, or none",
+          "default": "\"all\""
+        },
+        {
+          "name": "className",
+          "type": "string",
+          "required": false,
+          "doc": ""
+        }
+      ],
+      "enums": {},
+      "classes": [
+        "eu-cb-wrap",
+        "eu-cb-track",
+        "eu-cb",
+        "eu-cb-wall",
+        "eu-cb-wiring",
+        "eu-cb-trace",
+        "eu-cb-node",
+        "eu-cb-tx",
+        "eu-cb-bar",
+        "eu-cb-half",
+        "eu-cb-tab",
+        "eu-cb-latch",
+        "eu-cb-plate",
+        "eu-cb-hz"
+      ]
+    },
+    "countdown": {
+      "name": "eva-countdown",
+      "title": "Countdown",
+      "type": "registry:block",
+      "category": "telemetry",
+      "description": "7-segment timer with power and tempo controls.",
+      "propsSource": "unrecognized (helper-only TSX, no Eva*Props)",
+      "interfaces": [],
+      "props": [],
+      "enums": {},
+      "classes": [
+        "eu-7seg-on",
+        "eu-7seg-off"
+      ]
+    },
+    "dialog": {
+      "name": "eva-dialog",
+      "title": "Dialog",
+      "type": "registry:block",
+      "category": "overlay",
+      "description": "Modal dialog window. Styled markup on @ui-sdk/react primitives; the styles come with eva-ui. Copy the markup from the docs page.",
+      "propsSource": "@ui-sdk/react (npm pkg; thin manifest)",
+      "interfaces": [],
+      "props": [],
+      "enums": {},
+      "classes": []
+    },
+    "emergency-hex": {
+      "name": "eva-emergency-hex",
+      "title": "Emergency Hex",
+      "type": "registry:block",
+      "category": "overlay",
+      "description": "One emergency tile: a flat-top hexagon with ▲, the word level across the middle, and ▼. The Emergency wall is built from it.",
+      "propsSource": "inline TSX",
+      "interfaces": [
+        "EvaEmergencyHexProps"
+      ],
+      "props": [
+        {
+          "name": "word",
+          "type": "string",
+          "required": false,
+          "doc": "The word across the middle; also the tile's accessible name.",
+          "default": "\"EMERGENCY\""
+        },
+        {
+          "name": "size",
+          "type": "number",
+          "required": false,
+          "doc": "Rendered width in px; the height follows (sqrt(3)/2 of the width).",
+          "default": "200"
+        },
+        {
+          "name": "tone",
+          "type": "\"red\" | \"amber\" | \"grey\"",
+          "required": false,
+          "doc": "red (the default), amber or a muted grey",
+          "default": "\"red\""
+        },
+        {
+          "name": "lit",
+          "type": "boolean",
+          "required": false,
+          "doc": "Modern and Mono fill a lit tile solid instead of drawing it in outline.",
+          "default": "false"
+        },
+        {
+          "name": "ignite",
+          "type": "boolean",
+          "required": false,
+          "doc": "Play the strike once on mount: the tile flashes hot and settles.",
+          "default": "false"
+        },
+        {
+          "name": "grain",
+          "type": "boolean | number",
+          "required": false,
+          "doc": "Film grain over the plate and ink: true, false, or an amount from 0 to 1.",
+          "default": "true"
+        },
+        {
+          "name": "decorative",
+          "type": "boolean",
+          "required": false,
+          "doc": "Decorative tiles (a wall of them) are hidden from assistive technology.",
+          "default": "false"
+        },
+        {
+          "name": "className",
+          "type": "string",
+          "required": false,
+          "doc": ""
+        },
+        {
+          "name": "style",
+          "type": "CSSProperties",
+          "required": false,
+          "doc": ""
+        }
+      ],
+      "enums": {},
+      "classes": [
+        "eu-hex",
+        "eu-hex-plate",
+        "eu-hex-mark",
+        "eu-hex-word",
+        "eu-hex-grain"
+      ]
+    },
+    "emergency": {
+      "name": "eva-emergency",
+      "title": "Emergency",
+      "type": "registry:block",
+      "category": "overlay",
+      "description": "Full-screen alarm takeover: a flat honeycomb of Emergency Hex tiles pops on in a sweep until the screen is wall.",
+      "propsSource": "inline TSX",
+      "interfaces": [
+        "EvaEmergencyProps",
+        "EvaEmergencyTriggerProps"
+      ],
+      "props": [
+        {
+          "name": "open",
+          "type": "boolean",
+          "required": true,
+          "doc": "Whether the takeover is showing."
+        },
+        {
+          "name": "onOpenChange",
+          "type": "(open: boolean) => void",
+          "required": true,
+          "doc": "Called when the takeover asks to open or close (Escape, ACKNOWLEDGE)."
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "required": false,
+          "doc": "Word printed on every tile, and the dialog's accessible title.",
+          "default": "\"EMERGENCY\""
+        },
+        {
+          "name": "message",
+          "type": "ReactNode",
+          "required": false,
+          "doc": "Short operator message in the dock; the dialog description."
+        },
+        {
+          "name": "code",
+          "type": "string",
+          "required": false,
+          "doc": "Incident code in the dock, e.g. \"K4-ALM-0712\"."
+        },
+        {
+          "name": "dismissible",
+          "type": "boolean",
+          "required": false,
+          "doc": "Allow Escape and show ACKNOWLEDGE. When false, only the parent closes it.",
+          "default": "true"
+        },
+        {
+          "name": "onAcknowledge",
+          "type": "() => void",
+          "required": false,
+          "doc": "Called when ACKNOWLEDGE is pressed, before the takeover closes."
+        },
+        {
+          "name": "sound",
+          "type": "boolean",
+          "required": false,
+          "doc": "Play the alarm cue on open (only when page sound is on).",
+          "default": "true"
+        },
+        {
+          "name": "seed",
+          "type": "number",
+          "required": false,
+          "doc": "Seed for the tile ignition jitter.",
+          "default": "1995"
+        },
+        {
+          "name": "from",
+          "type": "\"scatter\" | \"right\" | \"left\" | \"center\"",
+          "required": false,
+          "doc": "How the wall fills: scatter (the default) starts nearly blank and flashes tiles on in scattered clusters; the others sweep from a side or the centre.",
+          "default": "\"scatter\""
+        },
+        {
+          "name": "igniteMs",
+          "type": "number",
+          "required": false,
+          "doc": "How long the wall takes to fill, ms.",
+          "default": "IGNITE_MS"
+        },
+        {
+          "name": "pulse",
+          "type": "\"strobe\" | \"steady\" | \"breathe\" | \"blink\"",
+          "required": false,
+          "doc": "What the full wall does: strobe (the default: the whole wall cuts between lit and dark-with-edges twice a second, with no white anywhere; its tiles arrive straight to lit), hold still, breathe slowly, or blink (1.25 per second). The calmer pulses arrive with a white pop per tile.",
+          "default": "\"strobe\""
+        },
+        {
+          "name": "emergency",
+          "type": "Partial<Omit<EvaEmergencyProps, \"open\" | \"onOpenChange\">>",
+          "required": false,
+          "doc": "Everything EvaEmergency takes except open/onOpenChange."
+        }
+      ],
+      "enums": {},
+      "classes": [
+        "eu-shell",
+        "eu-emg-wall",
+        "eu-emg-tile",
+        "eu-emg",
+        "eu-emg-crt",
+        "eu-emg-dock",
+        "eu-emg-head",
+        "eu-emg-jp",
+        "eu-emg-title",
+        "eu-emg-code",
+        "eu-emg-msg",
+        "eu-btn",
+        "eu-emg-ack"
+      ]
+    },
+    "flow": {
+      "name": "eva-flow",
+      "title": "Logic Flow",
+      "type": "registry:block",
+      "category": "telemetry",
+      "description": "Pannable register-stack graph whose cells fall to a stepped red intrusion.",
+      "propsSource": "inline TSX",
+      "interfaces": [
+        "EvaFlowProps"
+      ],
+      "props": [
+        {
+          "name": "graph",
+          "type": "EvaFlowGraph",
+          "required": true,
+          "doc": ""
+        },
+        {
+          "name": "breached",
+          "type": "string[]",
+          "required": false,
+          "doc": "Breached cell/port ids (controlled). Cells with `state: \"breach\"` are breached regardless."
+        },
+        {
+          "name": "defaultBreached",
+          "type": "string[]",
+          "required": false,
+          "doc": "Initial breached ids when uncontrolled."
+        },
+        {
+          "name": "onBreachedChange",
+          "type": "(ids: string[]) => void",
+          "required": false,
+          "doc": "Called when a cell is clicked (interactive only): the new breached list."
+        },
+        {
+          "name": "interactive",
+          "type": "boolean",
+          "required": false,
+          "doc": "Pan, zoom, drag and click-to-flip. false renders a still picture. Default true.",
+          "default": "true"
+        },
+        {
+          "name": "controls",
+          "type": "boolean",
+          "required": false,
+          "doc": "Show the restyled zoom/fit controls. Default true when interactive."
+        },
+        {
+          "name": "edgeBreach",
+          "type": "\"both\" | \"either\" | \"source\"",
+          "required": false,
+          "doc": "When a line turns red. \"both\" (default): once both of its ends have fallen, as on the show's screen, where lines from the untouched main stack stay mint. \"either\": as soon as one end falls. \"source\": when the cell it leaves from falls. /",
+          "default": "\"both\""
+        },
+        {
+          "name": "height",
+          "type": "number | string",
+          "required": false,
+          "doc": "Frame height. Default 560.",
+          "default": "560"
+        },
+        {
+          "name": "phoneFit",
+          "type": "boolean",
+          "required": false,
+          "doc": "On screens 600 px wide or less, frame only the leftmost stack (of the fitViewOptions nodes, if given) so the type stays readable; the rest is a pan away. Default true. /",
+          "default": "true"
+        }
+      ],
+      "enums": {
+        "EvaFlowCellState": [
+          "ok",
+          "breach"
+        ],
+        "EvaFlowNodeSpec": [
+          "EvaFlowStackNode",
+          "EvaFlowListingNode"
+        ],
+        "EvaFlowInstance": [
+          "ReactFlowInstance<StackRF",
+          "ListingRF, LinkRF>"
+        ]
+      },
+      "classes": [
+        "eu-flow-handle",
+        "eu-flow-row",
+        "eu-flow-row-gutter",
+        "eu-flow-cell",
+        "eu-flow-label",
+        "eu-flow-label-anchor",
+        "eu-flow-pitch",
+        "eu-flow-gap",
+        "eu-flow-gutter",
+        "eu-flow-cellw",
+        "eu-flow-name",
+        "eu-flow-stack",
+        "eu-flow-body",
+        "eu-flow-tag",
+        "eu-flow-column",
+        "eu-flow-rows",
+        "eu-flow-banner",
+        "eu-flow-banner-word",
+        "eu-flow-banner-sub",
+        "eu-flow-port",
+        "eu-flow-listing",
+        "eu-flow-line",
+        "eu-flow-side",
+        "eu-flow-listing-title",
+        "eu-flow-listing-main",
+        "eu-flow-listing-side",
+        "eu-flow-section",
+        "eu-flow-section-label",
+        "eu-flow-section-row",
+        "eu-flow-listing-box",
+        "eu-flow-lines",
+        "eu-flow-count",
+        "eu-flow-lines-roll",
+        "eu-flow-packet",
+        "eu-flow-travel",
+        "eu-flow-edge",
+        "eu-flow",
+        "eu-flow-controls"
+      ]
+    },
+    "hex-field": {
+      "name": "eva-hex-field",
+      "title": "Hex Field",
+      "type": "registry:block",
+      "category": "telemetry",
+      "description": "A live hexagonal field for anything that holds, breaks or spreads: a shield or quota holding, a zone breached, an incident spreading across a fleet. Every piece of chrome is optional.",
+      "propsSource": "inline TSX",
+      "interfaces": [
+        "EvaHexFieldProps",
+        "EvaAtFieldMonitorProps"
+      ],
+      "props": [
+        {
+          "name": "mode",
+          "type": "EvaHexFieldMode",
+          "required": false,
+          "doc": "operation: a calm ember cluster. breach: a fixed crimson body. spread: a dense mesh where a front grows from a seed until it covers the whole field. /",
+          "default": "\"operation\""
+        },
+        {
+          "name": "intensity",
+          "type": "number",
+          "required": false,
+          "doc": "0 to 100: how strong the field reads",
+          "default": "74"
+        },
+        {
+          "name": "label",
+          "type": "boolean",
+          "required": false,
+          "doc": "show the labels (plate, tags, alarm); false removes all of them"
+        },
+        {
+          "name": "eyebrow",
+          "type": "ReactNode",
+          "required": false,
+          "doc": "small line above the title (a unit or source name)"
+        },
+        {
+          "name": "title",
+          "type": "ReactNode",
+          "required": false,
+          "doc": "the plate's main line",
+          "default": "\"FIELD ACTIVE\""
+        },
+        {
+          "name": "subtitle",
+          "type": "ReactNode",
+          "required": false,
+          "doc": "the line under the rule"
+        },
+        {
+          "name": "nameplate",
+          "type": "ReactNode",
+          "required": false,
+          "doc": "text in the plate at the centre of the top band; omit for a plain band"
+        },
+        {
+          "name": "bands",
+          "type": "boolean | \"top\" | \"bottom\"",
+          "required": false,
+          "doc": "caution bands: both (true), none (false), or just one",
+          "default": "true"
+        },
+        {
+          "name": "frame",
+          "type": "boolean",
+          "required": false,
+          "doc": "the outer frame line",
+          "default": "true"
+        },
+        {
+          "name": "interactive",
+          "type": "boolean",
+          "required": false,
+          "doc": "pointer glow and click ripples",
+          "default": "true"
+        },
+        {
+          "name": "tags",
+          "type": "EvaHexFieldTag[]",
+          "required": false,
+          "doc": "callout tags at the top left",
+          "default": "[]"
+        },
+        {
+          "name": "alarm",
+          "type": "{ line?: ReactNode; word: ReactNode } | null",
+          "required": false,
+          "doc": "an alarm plate at the top right",
+          "default": "null"
+        },
+        {
+          "name": "spreadDuration",
+          "type": "number",
+          "required": false,
+          "doc": "spread mode: seconds for the front to cover the whole field",
+          "default": "8"
+        },
+        {
+          "name": "spreadCurve",
+          "type": "EvaHexFieldCurve",
+          "required": false,
+          "doc": "spread mode: how the front advances over that time",
+          "default": "\"linear\""
+        },
+        {
+          "name": "spreadLoop",
+          "type": "boolean",
+          "required": false,
+          "doc": "spread mode: start again from the seed once the field is covered",
+          "default": "false"
+        },
+        {
+          "name": "spreadProgress",
+          "type": "number",
+          "required": false,
+          "doc": "spread mode: drive the front yourself, 0 (seed) to 1 (covered); overrides the clock"
+        },
+        {
+          "name": "ariaLabel",
+          "type": "string",
+          "required": false,
+          "doc": "accessible name of the canvas"
+        },
+        {
+          "name": "className",
+          "type": "string",
+          "required": false,
+          "doc": ""
+        },
+        {
+          "name": "unitLabel",
+          "type": "ReactNode",
+          "required": false,
+          "doc": ""
+        },
+        {
+          "name": "headline",
+          "type": "ReactNode",
+          "required": false,
+          "doc": ""
+        },
+        {
+          "name": "subline",
+          "type": "ReactNode",
+          "required": false,
+          "doc": ""
+        },
+        {
+          "name": "headerJp",
+          "type": "ReactNode",
+          "required": false,
+          "doc": ""
+        },
+        {
+          "name": "showOverlay",
+          "type": "boolean",
+          "required": false,
+          "doc": ""
+        }
+      ],
+      "enums": {
+        "EvaHexFieldMode": [
+          "operation",
+          "breach",
+          "spread"
+        ],
+        "EvaHexFieldCurve": [
+          "linear",
+          "exponential",
+          "logistic",
+          "ease-out",
+          "((t: number) => number)"
+        ],
+        "EvaAtFieldMode": [
+          "EvaHexFieldMode"
+        ],
+        "EvaAtFieldTag": [
+          "EvaHexFieldTag"
+        ]
+      },
+      "classes": [
+        "eu-atf",
+        "eu-atf-band",
+        "eu-atf-band-top",
+        "eu-atf-nameplate",
+        "eu-atf-stage",
+        "eu-atf-canvas",
+        "eu-atf-spread",
+        "eu-atf-tags",
+        "eu-atf-tag",
+        "eu-atf-tag-code",
+        "eu-atf-tag-label",
+        "eu-atf-alarm",
+        "eu-atf-alarm-line",
+        "eu-atf-alarm-word",
+        "eu-atf-plate-outer",
+        "eu-atf-plate-inner",
+        "eu-atf-unit",
+        "eu-atf-headline",
+        "eu-atf-rule",
+        "eu-atf-subline",
+        "eu-atf-band-bot"
+      ]
+    },
+    "input": {
+      "name": "eva-input",
+      "title": "Input & Textarea",
+      "type": "registry:block",
+      "category": "inputs",
+      "description": "Text input with clear button and textarea. Styled markup on @ui-sdk/react primitives; the styles come with eva-ui. Copy the markup from the docs page.",
+      "propsSource": "@ui-sdk/react (npm pkg; thin manifest)",
+      "interfaces": [],
+      "props": [],
+      "enums": {},
+      "classes": []
+    },
+    "level-bars": {
+      "name": "eva-level-bars",
+      "title": "Level Bars",
+      "type": "registry:block",
+      "category": "telemetry",
+      "description": "Several levels side by side as segmented columns, with an optional threshold line. Columns below the threshold turn red.",
+      "propsSource": "inline TSX",
+      "interfaces": [
+        "EvaLevelBarsProps"
+      ],
+      "props": [
+        {
+          "name": "columns",
+          "type": "EvaLevelBarsColumn[]",
+          "required": true,
+          "doc": ""
+        },
+        {
+          "name": "segments",
+          "type": "number",
+          "required": false,
+          "doc": "Cells per column.",
+          "default": "8"
+        },
+        {
+          "name": "max",
+          "type": "number",
+          "required": false,
+          "doc": "Default top of scale for columns without their own `max`.",
+          "default": "100"
+        },
+        {
+          "name": "threshold",
+          "type": "number",
+          "required": false,
+          "doc": "A level in `max` units. Columns below it turn red, and a line marks it."
+        },
+        {
+          "name": "thresholdLine",
+          "type": "boolean",
+          "required": false,
+          "doc": "Draw the threshold line. `false` keeps the red columns but hides the line.",
+          "default": "true"
+        },
+        {
+          "name": "thresholdLabel",
+          "type": "ReactNode",
+          "required": false,
+          "doc": "Text at the right of the heading, e.g. \"MIN 55%\"."
+        },
+        {
+          "name": "label",
+          "type": "ReactNode",
+          "required": false,
+          "doc": "Heading at the top left. Omit and nothing is reserved for it."
+        },
+        {
+          "name": "labels",
+          "type": "boolean",
+          "required": false,
+          "doc": "Show the column labels row.",
+          "default": "true"
+        },
+        {
+          "name": "box",
+          "type": "boolean",
+          "required": false,
+          "doc": "Draw the framed box.",
+          "default": "false"
+        },
+        {
+          "name": "className",
+          "type": "string",
+          "required": false,
+          "doc": ""
+        },
+        {
+          "name": "style",
+          "type": "CSSProperties",
+          "required": false,
+          "doc": ""
+        },
+        {
+          "name": "aria-label",
+          "type": "string",
+          "required": false,
+          "doc": "Accessible name of the group when there is no text `label`."
+        }
+      ],
+      "enums": {},
+      "classes": [
+        "eu-mtr",
+        "eu-mtr-lb",
+        "eu-life-box",
+        "eu-mtr-box",
+        "eu-life-head",
+        "eu-txt-alert",
+        "eu-mtr-lb-plot",
+        "eu-safety-line",
+        "eu-life-segs",
+        "eu-life-seg",
+        "eu-mtr-lb-labels",
+        "eu-life-lbl"
+      ]
+    },
+    "line-chart": {
+      "name": "eva-line-chart",
+      "title": "Line Chart",
+      "type": "registry:block",
+      "category": "telemetry",
+      "description": "Original: a monitor trace on a signed amber ruler and mint rules, with red alarm boxes at the limit. Modern and Mono: a shadcn line chart card.",
+      "propsSource": "inline TSX",
+      "interfaces": [
+        "EvaLineChartProps"
+      ],
+      "props": [
+        {
+          "name": "data",
+          "type": "AreaDatum[]",
+          "required": true,
+          "doc": ""
+        },
+        {
+          "name": "xKey",
+          "type": "string",
+          "required": true,
+          "doc": ""
+        },
+        {
+          "name": "series",
+          "type": "AreaSeries[]",
+          "required": true,
+          "doc": ""
+        },
+        {
+          "name": "curve",
+          "type": "AreaCurve",
+          "required": false,
+          "doc": "",
+          "default": "\"natural\""
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "doc": "a value line; reaching it raises the alarm boxes"
+        },
+        {
+          "name": "alarm",
+          "type": "string[]",
+          "required": false,
+          "doc": "alarm box words, shown while any value is at or past the limit",
+          "default": "[\"NEAR LIMIT\""
+        },
+        {
+          "name": "status",
+          "type": "BarStatus[]",
+          "required": false,
+          "doc": "status lines in the header"
+        },
+        {
+          "name": "ticks",
+          "type": "number",
+          "required": false,
+          "doc": "y ticks (the ruler's labelled marks)",
+          "default": "6"
+        },
+        {
+          "name": "max",
+          "type": "number",
+          "required": false,
+          "doc": "fixed y maximum; defaults to a nice round number over the data"
+        },
+        {
+          "name": "dots",
+          "type": "boolean",
+          "required": false,
+          "doc": "dots on every point",
+          "default": "false"
+        },
+        {
+          "name": "legend",
+          "type": "boolean",
+          "required": false,
+          "doc": "",
+          "default": "false"
+        },
+        {
+          "name": "height",
+          "type": "number",
+          "required": false,
+          "doc": "",
+          "default": "260"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "required": false,
+          "doc": ""
+        },
+        {
+          "name": "titleJp",
+          "type": "string",
+          "required": false,
+          "doc": ""
+        },
+        {
+          "name": "description",
+          "type": "string",
+          "required": false,
+          "doc": ""
+        },
+        {
+          "name": "footer",
+          "type": "ReactNode",
+          "required": false,
+          "doc": ""
+        },
+        {
+          "name": "footerNote",
+          "type": "ReactNode",
+          "required": false,
+          "doc": ""
+        },
+        {
+          "name": "formatX",
+          "type": "(v: number | string) => string",
+          "required": false,
+          "doc": "",
+          "default": "(v) => String(v)"
+        },
+        {
+          "name": "formatY",
+          "type": "(v: number) => string",
+          "required": false,
+          "doc": "",
+          "default": "(v) =>"
+        },
+        {
+          "name": "className",
+          "type": "string",
+          "required": false,
+          "doc": ""
+        }
+      ],
+      "enums": {},
+      "classes": [
+        "eu-ac",
+        "eu-lc",
+        "eu-ac-head",
+        "eu-ac-titles",
+        "eu-ac-title",
+        "eu-ac-jp",
+        "eu-ac-desc",
+        "eu-chart-status",
+        "eu-ac-plot",
+        "eu-ac-grid",
+        "eu-lc-row",
+        "eu-lc-cols",
+        "eu-lc-cross",
+        "eu-lc-ruler",
+        "eu-lc-ruler-spine",
+        "eu-lc-ruler-tick",
+        "eu-ac-tick",
+        "eu-lc-ylabel",
+        "eu-lc-floor",
+        "eu-lc-xlabel",
+        "eu-lc-limit",
+        "eu-ac-series",
+        "eu-lc-line",
+        "eu-lc-dot",
+        "eu-ac-cursor",
+        "eu-lc-alarm",
+        "eu-ac-tip",
+        "eu-ac-tip-x",
+        "eu-ac-tip-row",
+        "eu-ac-legend",
+        "eu-ac-foot",
+        "eu-ac-foot-main",
+        "eu-ac-foot-note"
+      ]
+    },
+    "meter": {
+      "name": "eva-meter",
+      "title": "Meter",
+      "type": "registry:block",
+      "category": "telemetry",
+      "description": "A scalar reading in a known range, like load, disk or battery. low / high / optimum colour it the way an HTML meter does; ticks and segments are optional.",
+      "propsSource": "inline TSX",
+      "interfaces": [
+        "EvaMeterProps"
+      ],
+      "props": [
+        {
+          "name": "value",
+          "type": "number",
+          "required": true,
+          "doc": "The reading. Clamped to `min`..`max` for the fill."
+        },
+        {
+          "name": "min",
+          "type": "number",
+          "required": false,
+          "doc": "",
+          "default": "0"
+        },
+        {
+          "name": "max",
+          "type": "number",
+          "required": false,
+          "doc": "",
+          "default": "100"
+        },
+        {
+          "name": "low",
+          "type": "number",
+          "required": false,
+          "doc": "Upper bound of the low region."
+        },
+        {
+          "name": "high",
+          "type": "number",
+          "required": false,
+          "doc": "Lower bound of the high region."
+        },
+        {
+          "name": "optimum",
+          "type": "number",
+          "required": false,
+          "doc": "The preferred value. Below `low` means low is good, above `high` means high is good, between means the middle is good."
+        },
+        {
+          "name": "label",
+          "type": "ReactNode",
+          "required": false,
+          "doc": "Text above the gauge, left. Omit and nothing is reserved for it."
+        },
+        {
+          "name": "showValue",
+          "type": "boolean",
+          "required": false,
+          "doc": "Show the value above the gauge, right.",
+          "default": "false"
+        },
+        {
+          "name": "formatValue",
+          "type": "(value: number, details: EvaGaugeValueDetails) => ReactNode",
+          "required": false,
+          "doc": "Replace the default \"64%\" readout. A string result is also read to screen readers."
+        },
+        {
+          "name": "ticks",
+          "type": "boolean | number",
+          "required": false,
+          "doc": "Tick marks under the gauge: `true` for 10 intervals, or the interval count.",
+          "default": "false"
+        },
+        {
+          "name": "segments",
+          "type": "number",
+          "required": false,
+          "doc": "Draw as this many cells instead of a continuous bar."
+        },
+        {
+          "name": "tone",
+          "type": "EvaGaugeTone",
+          "required": false,
+          "doc": "Fixed colour. Omit to derive it from low / high / optimum (mint, amber, red)."
+        },
+        {
+          "name": "marks",
+          "type": "boolean",
+          "required": false,
+          "doc": "Mark `low` and `high` on the track. Defaults to on when either is given."
+        },
+        {
+          "name": "size",
+          "type": "EvaGaugeSize",
+          "required": false,
+          "doc": "",
+          "default": "\"md\""
+        },
+        {
+          "name": "box",
+          "type": "boolean",
+          "required": false,
+          "doc": "Draw the framed box around the gauge.",
+          "default": "false"
+        },
+        {
+          "name": "className",
+          "type": "string",
+          "required": false,
+          "doc": ""
+        },
+        {
+          "name": "style",
+          "type": "CSSProperties",
+          "required": false,
+          "doc": ""
+        },
+        {
+          "name": "aria-label",
+          "type": "string",
+          "required": false,
+          "doc": "Accessible name when there is no text `label`."
+        }
+      ],
+      "enums": {
+        "EvaMeterLevel": [
+          "optimum",
+          "suboptimal",
+          "critical"
+        ]
+      },
+      "classes": [
+        "eu-progress",
+        "eu-mtr",
+        "eu-life-box",
+        "eu-mtr-box",
+        "eu-prog-head",
+        "eu-field-label",
+        "eu-ctrl-val",
+        "eu-mtr-val",
+        "eu-mtr-rail",
+        "eu-mtr-cells",
+        "eu-mtr-cell",
+        "eu-prog-track",
+        "eu-prog-fill",
+        "eu-mtr-fill",
+        "eu-mtr-mark",
+        "eu-mtr-ticks",
+        "eu-mtr-tick"
+      ]
+    },
+    "offset-strips": {
+      "name": "eva-offset-strips",
+      "title": "Offset Strips",
+      "type": "registry:block",
+      "category": "telemetry",
+      "description": "Offset history: one strip per channel, its offset over the last seconds against the limit band, the current value and a stepped state tag. Ink past the limit turns to the alarm colour.",
+      "propsSource": "inline TSX",
+      "interfaces": [
+        "EvaOffsetStripsProps"
+      ],
+      "props": [
+        {
+          "name": "caption",
+          "type": "string | null",
+          "required": false,
+          "doc": "caption at the top left; null or \"\" hides it"
+        },
+        {
+          "name": "captionJp",
+          "type": "string | null",
+          "required": false,
+          "doc": ""
+        },
+        {
+          "name": "unit",
+          "type": "string | null",
+          "required": false,
+          "doc": "text at the top right of the strips; defaults to \"±{range}° · LAST {history} s\"; null hides it"
+        },
+        {
+          "name": "showLabels",
+          "type": "boolean",
+          "required": false,
+          "doc": "channel labels at the left of each strip"
+        },
+        {
+          "name": "showValues",
+          "type": "boolean",
+          "required": false,
+          "doc": "the current value at the right of each strip"
+        },
+        {
+          "name": "showTags",
+          "type": "boolean",
+          "required": false,
+          "doc": "the stepped state tag at the far right"
+        },
+        {
+          "name": "showTimeAxis",
+          "type": "boolean",
+          "required": false,
+          "doc": "the seconds axis under the last strip"
+        },
+        {
+          "name": "tags",
+          "type": "OffsetStripTags",
+          "required": false,
+          "doc": "tag wording per state"
+        },
+        {
+          "name": "ariaLabel",
+          "type": "string",
+          "required": false,
+          "doc": ""
+        },
+        {
+          "name": "className",
+          "type": "string",
+          "required": false,
+          "doc": ""
+        }
+      ],
+      "enums": {},
+      "classes": [
+        "eu-sync-svg",
+        "eu-sync-part",
+        "eu-sync-strips",
+        "eu-sync-cap",
+        "eu-sync-cap-jp",
+        "eu-sync-unit",
+        "eu-sync-row",
+        "eu-sync-lbl",
+        "eu-sync-strip",
+        "eu-sync-band",
+        "eu-sync-zero",
+        "eu-sync-edge",
+        "eu-sync-hist",
+        "eu-sync-now",
+        "eu-sync-val",
+        "eu-sync-tag",
+        "eu-sync-tag-jp",
+        "eu-sync-tick",
+        "eu-sync-num"
+      ]
+    },
+    "phase-plot": {
+      "name": "eva-phase-plot",
+      "title": "Phase Plot",
+      "type": "registry:block",
+      "category": "telemetry",
+      "description": "Phase convergence: one lead per channel bending down to its offset on a signed scale. In step, every line meets at ±0; out of step, they fan out past the limit band.",
+      "propsSource": "inline TSX",
+      "interfaces": [
+        "EvaPhasePlotProps"
+      ],
+      "props": [
+        {
+          "name": "caption",
+          "type": "string | null",
+          "required": false,
+          "doc": "caption at the top left; null or \"\" hides it"
+        },
+        {
+          "name": "captionJp",
+          "type": "string | null",
+          "required": false,
+          "doc": "secondary caption after it"
+        },
+        {
+          "name": "unit",
+          "type": "string | null",
+          "required": false,
+          "doc": "unit at the top right"
+        },
+        {
+          "name": "showLabels",
+          "type": "boolean",
+          "required": false,
+          "doc": "channel labels at the left of each lead"
+        },
+        {
+          "name": "showScale",
+          "type": "boolean",
+          "required": false,
+          "doc": "tick marks and numbers under the axis"
+        },
+        {
+          "name": "showLimit",
+          "type": "boolean",
+          "required": false,
+          "doc": "the limit band and its two edges"
+        },
+        {
+          "name": "ariaLabel",
+          "type": "string",
+          "required": false,
+          "doc": "accessible name; defaults to a sentence from the caption and limit"
+        },
+        {
+          "name": "className",
+          "type": "string",
+          "required": false,
+          "doc": ""
+        }
+      ],
+      "enums": {},
+      "classes": [
+        "eu-sync-svg",
+        "eu-sync-part",
+        "eu-sync-phase",
+        "eu-sync-cap",
+        "eu-sync-cap-jp",
+        "eu-sync-band",
+        "eu-sync-limit",
+        "eu-sync-fan-row",
+        "eu-sync-lbl",
+        "eu-sync-fan",
+        "eu-sync-end",
+        "eu-sync-axis",
+        "eu-sync-tick",
+        "eu-sync-num",
+        "eu-sync-unit"
+      ]
+    },
+    "popover": {
+      "name": "eva-popover",
+      "title": "Popover",
+      "type": "registry:block",
+      "category": "overlay",
+      "description": "Anchored floating panel. Styled markup on @ui-sdk/react primitives; the styles come with eva-ui. Copy the markup from the docs page.",
+      "propsSource": "@ui-sdk/react (npm pkg; thin manifest)",
+      "interfaces": [],
+      "props": [],
+      "enums": {},
+      "classes": []
+    },
+    "progress": {
+      "name": "eva-progress",
+      "title": "Progress",
+      "type": "registry:block",
+      "category": "telemetry",
+      "description": "How far a task has come: an upload, a migration, a build. Determinate or indeterminate, in four tones. Label, value and box are all optional.",
+      "propsSource": "inline TSX",
+      "interfaces": [
+        "EvaProgressProps"
+      ],
+      "props": [
+        {
+          "name": "value",
+          "type": "number | null",
+          "required": false,
+          "doc": "How far the task has come, between `min` and `max`. `null` is indeterminate.",
+          "default": "null"
+        },
+        {
+          "name": "min",
+          "type": "number",
+          "required": false,
+          "doc": "",
+          "default": "0"
+        },
+        {
+          "name": "max",
+          "type": "number",
+          "required": false,
+          "doc": "",
+          "default": "100"
+        },
+        {
+          "name": "label",
+          "type": "ReactNode",
+          "required": false,
+          "doc": "Text above the bar, left. Omit and nothing is reserved for it."
+        },
+        {
+          "name": "showValue",
+          "type": "boolean",
+          "required": false,
+          "doc": "Show the value above the bar, right.",
+          "default": "false"
+        },
+        {
+          "name": "formatValue",
+          "type": "(value: number, details: EvaGaugeValueDetails) => ReactNode",
+          "required": false,
+          "doc": "Replace the default \"78%\" readout. A string result is also read to screen readers."
+        },
+        {
+          "name": "tone",
+          "type": "EvaGaugeTone",
+          "required": false,
+          "doc": "",
+          "default": "\"mint\""
+        },
+        {
+          "name": "size",
+          "type": "EvaGaugeSize",
+          "required": false,
+          "doc": "",
+          "default": "\"md\""
+        },
+        {
+          "name": "indeterminate",
+          "type": "boolean",
+          "required": false,
+          "doc": "Sweep an unknown-length bar (same as `value={null}`).",
+          "default": "false"
+        },
+        {
+          "name": "box",
+          "type": "boolean",
+          "required": false,
+          "doc": "Draw the framed box around the bar.",
+          "default": "false"
+        },
+        {
+          "name": "className",
+          "type": "string",
+          "required": false,
+          "doc": ""
+        },
+        {
+          "name": "style",
+          "type": "CSSProperties",
+          "required": false,
+          "doc": ""
+        },
+        {
+          "name": "aria-label",
+          "type": "string",
+          "required": false,
+          "doc": "Accessible name when there is no text `label`."
+        }
+      ],
+      "enums": {
+        "EvaGaugeTone": [
+          "mint",
+          "amber",
+          "red",
+          "grey"
+        ],
+        "EvaGaugeSize": [
+          "sm",
+          "md",
+          "lg"
+        ]
+      },
+      "classes": [
+        "eu-progress",
+        "eu-mtr",
+        "eu-life-box",
+        "eu-mtr-box",
+        "eu-prog-head",
+        "eu-field-label",
+        "eu-ctrl-val",
+        "eu-mtr-val",
+        "eu-prog-track",
+        "eu-prog-fill",
+        "eu-mtr-fill"
+      ]
+    },
+    "radio": {
+      "name": "eva-radio",
+      "title": "Radio Group",
+      "type": "registry:block",
+      "category": "inputs",
+      "description": "Single-choice option list. Styled markup on @ui-sdk/react primitives; the styles come with eva-ui. Copy the markup from the docs page.",
+      "propsSource": "@ui-sdk/react (npm pkg; thin manifest)",
+      "interfaces": [],
+      "props": [],
+      "enums": {},
+      "classes": []
+    },
+    "scope": {
+      "name": "eva-scope",
+      "title": "Scope",
+      "type": "registry:block",
+      "category": "telemetry",
+      "description": "A reference scope, triggered on the reference: a channel that keeps phase stands still on top of it, a drifting one slides sideways, a lost one tangles. An alarm plate shows while any channel is past the limit.",
+      "propsSource": "inline TSX",
+      "interfaces": [
+        "EvaScopeProps"
+      ],
+      "props": [
+        {
+          "name": "caption",
+          "type": "string | null",
+          "required": false,
+          "doc": "caption at the top left; null or \"\" hides it"
+        },
+        {
+          "name": "captionJp",
+          "type": "string | null",
+          "required": false,
+          "doc": ""
+        },
+        {
+          "name": "unit",
+          "type": "string | null",
+          "required": false,
+          "doc": "unit at the top right"
+        },
+        {
+          "name": "showReference",
+          "type": "boolean",
+          "required": false,
+          "doc": "the reference trace"
+        },
+        {
+          "name": "showGrid",
+          "type": "boolean",
+          "required": false,
+          "doc": "the division grid"
+        },
+        {
+          "name": "showScale",
+          "type": "boolean",
+          "required": false,
+          "doc": "phase numbers under the screen"
+        },
+        {
+          "name": "alarm",
+          "type": "string | null",
+          "required": false,
+          "doc": "plate shown while any channel is past the limit; null or \"\" hides it"
+        },
+        {
+          "name": "alarmJp",
+          "type": "string | null",
+          "required": false,
+          "doc": ""
+        },
+        {
+          "name": "ariaLabel",
+          "type": "string",
+          "required": false,
+          "doc": ""
+        },
+        {
+          "name": "className",
+          "type": "string",
+          "required": false,
+          "doc": ""
+        }
+      ],
+      "enums": {},
+      "classes": [
+        "eu-sync-svg",
+        "eu-sync-part",
+        "eu-sync-scope",
+        "eu-sync-cap",
+        "eu-sync-cap-jp",
+        "eu-sync-scope-bg",
+        "eu-sync-grid",
+        "eu-sync-ref",
+        "eu-sync-trace",
+        "eu-sync-scope-frame",
+        "eu-sync-num",
+        "eu-sync-unit",
+        "eu-sync-alarm",
+        "eu-sync-alarm-jp"
+      ]
+    },
+    "segmented-control": {
+      "name": "eva-segmented-control",
+      "title": "Segmented Control",
+      "type": "registry:block",
+      "category": "inputs",
+      "description": "Segmented mode switch. Styled markup on @ui-sdk/react primitives; the styles come with eva-ui. Copy the markup from the docs page.",
+      "propsSource": "@ui-sdk/react (npm pkg; thin manifest)",
+      "interfaces": [],
+      "props": [],
+      "enums": {},
+      "classes": []
+    },
+    "select": {
+      "name": "eva-select",
+      "title": "Select",
+      "type": "registry:block",
+      "category": "inputs",
+      "description": "Dropdown option selector. Styled markup on @ui-sdk/react primitives; the styles come with eva-ui. Copy the markup from the docs page.",
+      "propsSource": "@ui-sdk/react (npm pkg; thin manifest)",
+      "interfaces": [],
+      "props": [],
+      "enums": {},
+      "classes": []
+    },
+    "slider": {
+      "name": "eva-slider",
+      "title": "Slider",
+      "type": "registry:block",
+      "category": "inputs",
+      "description": "Range slider control. Styled markup on @ui-sdk/react primitives; the styles come with eva-ui. Copy the markup from the docs page.",
+      "propsSource": "@ui-sdk/react (npm pkg; thin manifest)",
+      "interfaces": [],
+      "props": [],
+      "enums": {},
+      "classes": []
+    },
+    "stat-tile": {
+      "name": "eva-stat-tile",
+      "title": "Stat Tile",
+      "type": "registry:block",
+      "category": "display",
+      "description": "One labelled readout: a key, a large value with its unit and a caption under it. The tone colours the value. Every piece is optional, and it is not tied to any model.",
+      "propsSource": "inline TSX",
+      "interfaces": [
+        "EvaStatTileProps"
+      ],
+      "props": [
+        {
+          "name": "label",
+          "type": "ReactNode",
+          "required": false,
+          "doc": "key line, e.g. \"SYNC RATIO\""
+        },
+        {
+          "name": "labelJp",
+          "type": "ReactNode",
+          "required": false,
+          "doc": "secondary key text after the label, smaller and muted"
+        },
+        {
+          "name": "value",
+          "type": "ReactNode",
+          "required": false,
+          "doc": "the value, already formatted"
+        },
+        {
+          "name": "unit",
+          "type": "ReactNode",
+          "required": false,
+          "doc": "unit after the value"
+        },
+        {
+          "name": "caption",
+          "type": "ReactNode",
+          "required": false,
+          "doc": "small line under the value. Pass \"\" to keep its height with no text."
+        },
+        {
+          "name": "tone",
+          "type": "EvaStatTone",
+          "required": false,
+          "doc": "colours the value",
+          "default": "\"default\""
+        }
+      ],
+      "enums": {
+        "EvaStatTone": [
+          "default",
+          "ok",
+          "warn",
+          "alert"
+        ]
+      },
+      "classes": [
+        "eu-sync-ro",
+        "eu-sync-part",
+        "eu-sync-ro-k",
+        "eu-sync-ro-v",
+        "eu-sync-ro-sub"
+      ]
+    },
+    "status-plate": {
+      "name": "eva-status-plate",
+      "title": "Status Plate",
+      "type": "registry:block",
+      "category": "display",
+      "description": "A state badge: an outlined plate whose colour follows its tone, filled on alert. It announces changes politely, so it can sit in a header and say what the system is doing.",
+      "propsSource": "inline TSX",
+      "interfaces": [
+        "EvaStatusPlateProps"
+      ],
+      "props": [
+        {
+          "name": "tone",
+          "type": "EvaStatusTone",
+          "required": false,
+          "doc": "",
+          "default": "\"neutral\""
+        },
+        {
+          "name": "label",
+          "type": "ReactNode",
+          "required": false,
+          "doc": "main text; defaults to a word for the tone. null hides it."
+        },
+        {
+          "name": "labelJp",
+          "type": "ReactNode",
+          "required": false,
+          "doc": "secondary text after the label, in the accent face"
+        },
+        {
+          "name": "live",
+          "type": "boolean",
+          "required": false,
+          "doc": "role=\"status\" with aria-live=\"polite\"; false for a static badge",
+          "default": "true"
+        }
+      ],
+      "enums": {
+        "EvaStatusTone": [
+          "neutral",
+          "ok",
+          "warn",
+          "alert"
+        ]
+      },
+      "classes": [
+        "eu-sync-plate",
+        "eu-sync-part"
+      ]
+    },
+    "switch": {
+      "name": "eva-switch",
+      "title": "Switch",
+      "type": "registry:block",
+      "category": "inputs",
+      "description": "Binary toggle switch. Styled markup on @ui-sdk/react primitives; the styles come with eva-ui. Copy the markup from the docs page.",
+      "propsSource": "@ui-sdk/react (npm pkg; thin manifest)",
+      "interfaces": [],
+      "props": [],
+      "enums": {},
+      "classes": []
+    },
+    "system-map": {
+      "name": "eva-system-map",
+      "title": "System Map",
+      "type": "registry:block",
+      "category": "telemetry",
+      "description": "Nodes, links and groups as slabs and bars, from the triad decision screen to a whole cluster or fleet.",
+      "propsSource": "inline TSX",
+      "interfaces": [
+        "EvaSystemMapProps"
+      ],
+      "props": [
+        {
+          "name": "selected",
+          "type": "string | null",
+          "required": false,
+          "doc": "controlled selected node id"
+        },
+        {
+          "name": "defaultSelected",
+          "type": "string | null",
+          "required": false,
+          "doc": "",
+          "default": "null"
+        },
+        {
+          "name": "onSelect",
+          "type": "(node: SystemMapNode | null) => void",
+          "required": false,
+          "doc": ""
+        },
+        {
+          "name": "compact",
+          "type": "boolean",
+          "required": false,
+          "doc": "shorter frame and file block, for a dashboard card",
+          "default": "false"
+        },
+        {
+          "name": "animate",
+          "type": "boolean",
+          "required": false,
+          "doc": "packets on the live bars and the status flicker (default true)",
+          "default": "true"
+        },
+        {
+          "name": "minScale",
+          "type": "number",
+          "required": false,
+          "doc": "below this many CSS px per drawing unit the map scrolls sideways instead of shrinking (default 0.62)",
+          "default": "0.62"
+        },
+        {
+          "name": "className",
+          "type": "string",
+          "required": false,
+          "doc": ""
+        },
+        {
+          "name": "style",
+          "type": "CSSProperties",
+          "required": false,
+          "doc": ""
+        },
+        {
+          "name": "aria-label",
+          "type": "string",
+          "required": false,
+          "doc": ""
+        }
+      ],
+      "enums": {},
+      "classes": [
+        "eu-sysmap",
+        "eu-sysmap-svg",
+        "eu-sm-group",
+        "eu-sm-group-frame",
+        "eu-sm-group-label",
+        "eu-sm-trace",
+        "eu-sm-bar",
+        "eu-sm-packet",
+        "eu-sm-link-label",
+        "eu-sm-core",
+        "eu-sm-core-shape",
+        "eu-sm-core-label",
+        "eu-sm-slab",
+        "eu-sm-slab-shape",
+        "eu-sm-breach",
+        "eu-sm-slab-label",
+        "eu-sm-slab-value",
+        "eu-sm-verdict-mark",
+        "eu-sm-file",
+        "eu-sm-title",
+        "eu-sm-title-jp",
+        "eu-sm-verdict",
+        "eu-sm-result"
+      ]
+    },
+    "table": {
+      "name": "eva-table",
+      "title": "Table",
+      "type": "registry:block",
+      "category": "telemetry",
+      "description": "Tabular telemetry data. Styled markup on @ui-sdk/react primitives; the styles come with eva-ui. Copy the markup from the docs page.",
+      "propsSource": "@ui-sdk/react (npm pkg; thin manifest)",
+      "interfaces": [],
+      "props": [],
+      "enums": {},
+      "classes": []
+    },
+    "tabs": {
+      "name": "eva-tabs",
+      "title": "Tabs",
+      "type": "registry:block",
+      "category": "navigation",
+      "description": "Tabbed view switcher. Styled markup on @ui-sdk/react primitives; the styles come with eva-ui. Copy the markup from the docs page.",
+      "propsSource": "@ui-sdk/react (npm pkg; thin manifest)",
+      "interfaces": [],
+      "props": [],
+      "enums": {},
+      "classes": []
+    },
+    "toast": {
+      "name": "eva-toast",
+      "title": "Toast",
+      "type": "registry:block",
+      "category": "overlay",
+      "description": "Dismissible notification banners. Styled markup on @ui-sdk/react primitives; the styles come with eva-ui. Copy the markup from the docs page.",
+      "propsSource": "@ui-sdk/react (npm pkg; thin manifest)",
+      "interfaces": [],
+      "props": [],
+      "enums": {},
+      "classes": []
+    },
+    "toggle-group": {
+      "name": "eva-toggle-group",
+      "title": "Toggle Group",
+      "type": "registry:block",
+      "category": "inputs",
+      "description": "Multi-select toggle buttons. Styled markup on @ui-sdk/react primitives; the styles come with eva-ui. Copy the markup from the docs page.",
+      "propsSource": "@ui-sdk/react (npm pkg; thin manifest)",
+      "interfaces": [],
+      "props": [],
+      "enums": {},
+      "classes": []
+    },
+    "tooltip": {
+      "name": "eva-tooltip",
+      "title": "Tooltip",
+      "type": "registry:block",
+      "category": "overlay",
+      "description": "Hover and focus label. Styled markup on @ui-sdk/react primitives; the styles come with eva-ui. Copy the markup from the docs page.",
+      "propsSource": "@ui-sdk/react (npm pkg; thin manifest)",
+      "interfaces": [],
+      "props": [],
+      "enums": {},
+      "classes": []
+    },
+    "topo-map": {
+      "name": "eva-topo-map",
+      "title": "Topographic Map",
+      "type": "registry:block",
+      "category": "telemetry",
+      "description": "Interactive 3D topographic contour map built with Three.js. Supports elevation tiles, procedural terrain, 2D matrices, markers, spikes, zones, and stacked layers.",
+      "propsSource": "inline TSX",
+      "interfaces": [
+        "EvaTopoMapProps"
+      ],
+      "props": [
+        {
+          "name": "surface",
+          "type": "TopoSurface",
+          "required": true,
+          "doc": "Required elevation surface: geo coordinates, multi-tile grid, procedural terrain, heightmap, 2D matrix, sampler function, or `\"flat\"`."
+        },
+        {
+          "name": "elevationRange",
+          "type": "[number, number]",
+          "required": false,
+          "doc": "Physical [min, max] elevation range override; auto-derived from DEM / matrix when omitted"
+        },
+        {
+          "name": "unit",
+          "type": "string",
+          "required": false,
+          "doc": "Display unit for elevation & tooltips (default \"M\")",
+          "default": "\"M\""
+        },
+        {
+          "name": "resolution",
+          "type": "number",
+          "required": false,
+          "doc": "Displaced mesh subdivision along each axis (default 196, clamped 48..256)",
+          "default": "196"
+        },
+        {
+          "name": "contourLevels",
+          "type": "number",
+          "required": false,
+          "doc": "Number of elevation contour bands (default 22)",
+          "default": "22"
+        },
+        {
+          "name": "step",
+          "type": "number",
+          "required": false,
+          "doc": "Physical contour interval in `unit` (overrides contourLevels when set)"
+        },
+        {
+          "name": "relief",
+          "type": "number",
+          "required": false,
+          "doc": "Vertical exaggeration factor (default 1)",
+          "default": "1"
+        },
+        {
+          "name": "waterLevel",
+          "type": "number",
+          "required": false,
+          "doc": "Optional physical water / floor cutoff in `unit` (areas below cut cleanly to black with a glowing shoreline contour)"
+        },
+        {
+          "name": "spikes",
+          "type": "EvaTopoSpike[]",
+          "required": false,
+          "doc": "Signal spikes with optional vertical 3D scale gauge (up to 6)",
+          "default": "[]"
+        },
+        {
+          "name": "zones",
+          "type": "EvaTopoZone[]",
+          "required": false,
+          "doc": "Overlapping colored zones draped onto the 3D surface (red/blue/yellow/custom, circle/radial/polygon, up to 10 shader zones + polygons)",
+          "default": "[]"
+        },
+        {
+          "name": "showZones",
+          "type": "boolean",
+          "required": false,
+          "doc": "Show/hide zones without clearing `zones` (default true)",
+          "default": "true"
+        },
+        {
+          "name": "markers",
+          "type": "EvaTopoMarker[]",
+          "required": false,
+          "doc": "Interactive 3D point markers with hover tooltips and optional click-to-pin",
+          "default": "[]"
+        },
+        {
+          "name": "showMarkers",
+          "type": "boolean",
+          "required": false,
+          "doc": "Show/hide all 3D markers, drop-lines, footprints and tooltips without clearing `markers` (default true)",
+          "default": "true"
+        },
+        {
+          "name": "showLabels",
+          "type": "boolean",
+          "required": false,
+          "doc": "Show/hide zone inline labels and stacked layer legend labels (default true)",
+          "default": "true"
+        },
+        {
+          "name": "tooltip",
+          "type": "\"hover\" | \"click\" | false",
+          "required": false,
+          "doc": "How marker tooltips appear: \"hover\" (hover to inspect, click to pin), \"click\" (click only), or false to disable (default \"hover\")",
+          "default": "\"hover\""
+        },
+        {
+          "name": "selectedMarkerId",
+          "type": "string | null",
+          "required": false,
+          "doc": "Controlled pinned/selected marker id"
+        },
+        {
+          "name": "defaultSelectedMarkerId",
+          "type": "string | null",
+          "required": false,
+          "doc": "Initial pinned marker id (uncontrolled)"
+        },
+        {
+          "name": "onSelectMarker",
+          "type": "(id: string | null) => void",
+          "required": false,
+          "doc": ""
+        },
+        {
+          "name": "layers",
+          "type": "EvaTopoLayer[]",
+          "required": false,
+          "doc": "Flexible stacked spatial data layers floating above the base surface",
+          "default": "[]"
+        },
+        {
+          "name": "layerGap",
+          "type": "number",
+          "required": false,
+          "doc": "Vertical spacing between auto-stacked layers in world units (default 1.45)",
+          "default": "1.45"
+        },
+        {
+          "name": "frame",
+          "type": "boolean",
+          "required": false,
+          "doc": "Show perimeter frame and edge ticks around the map (default false)",
+          "default": "false"
+        },
+        {
+          "name": "onSurfaceLoad",
+          "type": "(meta: TopoSurfaceMeta) => void",
+          "required": false,
+          "doc": "Lifecycle callbacks for async geo DEM and heightmap image loads"
+        },
+        {
+          "name": "onSurfaceError",
+          "type": "(error: Error) => void",
+          "required": false,
+          "doc": ""
+        },
+        {
+          "name": "view",
+          "type": "TopoViewPreset",
+          "required": false,
+          "doc": "Controlled camera view preset"
+        },
+        {
+          "name": "defaultView",
+          "type": "TopoViewPreset",
+          "required": false,
+          "doc": "Initial camera view preset (default \"3d\")",
+          "default": "\"3d\""
+        },
+        {
+          "name": "onViewChange",
+          "type": "(view: TopoViewPreset) => void",
+          "required": false,
+          "doc": ""
+        },
+        {
+          "name": "yaw",
+          "type": "number",
+          "required": false,
+          "doc": "Initial camera yaw in degrees (default 22)",
+          "default": "22"
+        },
+        {
+          "name": "pitch",
+          "type": "number",
+          "required": false,
+          "doc": "Camera pitch in degrees (overrides active view preset when provided)"
+        },
+        {
+          "name": "autoRotate",
+          "type": "boolean | number",
+          "required": false,
+          "doc": "Gentle turntable auto-rotation (true = 4 deg/s, or custom deg/s)",
+          "default": "false"
+        },
+        {
+          "name": "interactive",
+          "type": "boolean",
+          "required": false,
+          "doc": "Drag to orbit, Shift+drag or right-drag to pan, Ctrl/Cmd+wheel or +/− to zoom, hover/click markers (default true)",
+          "default": "true"
+        },
+        {
+          "name": "header",
+          "type": "false | EvaTopoHeader",
+          "required": false,
+          "doc": "Optional header strip above the viewport",
+          "default": "false"
+        },
+        {
+          "name": "controls",
+          "type": "boolean",
+          "required": false,
+          "doc": "Show camera view switcher buttons",
+          "default": "true"
+        },
+        {
+          "name": "fullscreen",
+          "type": "boolean",
+          "required": false,
+          "doc": "Show a fullscreen dialog toggle button in the map chrome (default true)",
+          "default": "true"
+        },
+        {
+          "name": "fullscreenFooter",
+          "type": "ReactNode",
+          "required": false,
+          "doc": "Optional extra controls/footer rendered at the bottom of the fullscreen dialog"
+        },
+        {
+          "name": "elevationRuler",
+          "type": "boolean",
+          "required": false,
+          "doc": "Optional right-edge vertical elevation scale ruler (default false)",
+          "default": "false"
+        },
+        {
+          "name": "readouts",
+          "type": "EvaTopoReadout[]",
+          "required": false,
+          "doc": "Optional bottom-left compact telemetry bars"
+        },
+        {
+          "name": "telemetry",
+          "type": "boolean",
+          "required": false,
+          "doc": "Optional bottom-left camera AZM / ELV coordinate line (default false)",
+          "default": "false"
+        },
+        {
+          "name": "footer",
+          "type": "ReactNode",
+          "required": false,
+          "doc": "Optional bottom footer text"
+        },
+        {
+          "name": "height",
+          "type": "number | string",
+          "required": false,
+          "doc": "Viewport height in px or CSS length (default 520)",
+          "default": "520"
+        },
+        {
+          "name": "ariaLabel",
+          "type": "string",
+          "required": false,
+          "doc": "",
+          "default": "\"3D topographic elevation map\""
+        },
+        {
+          "name": "className",
+          "type": "string",
+          "required": false,
+          "doc": ""
+        }
+      ],
+      "enums": {
+        "EvaTopoZoneVertex": [
+          "[number, number]"
+        ]
+      },
+      "classes": [
+        "eu-tm",
+        "eu-tm-head",
+        "eu-tm-title-wrap",
+        "eu-tm-jp",
+        "eu-tm-title-stack",
+        "eu-tm-title",
+        "eu-tm-sub",
+        "eu-tm-head-right",
+        "eu-tm-views",
+        "eu-tm-view-btn",
+        "eu-tm-badge",
+        "eu-tm-fs-btn",
+        "eu-tm-stage",
+        "eu-tm-fallback",
+        "eu-tm-canvas",
+        "eu-tm-floating-views",
+        "eu-tm-hud",
+        "eu-tm-leader-svg",
+        "eu-tm-leader-path",
+        "eu-tm-route-tag",
+        "eu-tm-layer-legend",
+        "eu-tm-layer-item",
+        "eu-tm-layer-swatch",
+        "eu-tm-hotspot",
+        "eu-tm-brackets",
+        "eu-tm-callout",
+        "eu-tm-callout-head",
+        "eu-tm-callout-name",
+        "eu-tm-callout-tag",
+        "eu-tm-callout-meta",
+        "eu-tm-callout-detail",
+        "eu-tm-ruler",
+        "eu-tm-ruler-tick",
+        "eu-tm-ruler-bar",
+        "eu-tm-ruler-val",
+        "eu-tm-readouts",
+        "eu-tm-readout-row",
+        "eu-tm-readout-k",
+        "eu-tm-readout-v",
+        "eu-tm-readout-bar",
+        "eu-tm-telemetry",
+        "eu-tm-foot",
+        "eu-tm-fs-footer",
+        "eu-tm-placeholder",
+        "eu-dialog-backdrop",
+        "eu-tm-fs-dialog"
+      ]
+    },
+    "waveform": {
+      "name": "eva-waveform",
+      "title": "Waveform",
+      "type": "registry:block",
+      "category": "telemetry",
+      "description": "Live dual-phase waveform with optional axis, header, readout and legend.",
+      "propsSource": "inline TSX",
+      "interfaces": [
+        "EvaWaveformProps"
+      ],
+      "props": [
+        {
+          "name": "phase",
+          "type": "number",
+          "required": false,
+          "doc": "separation of the offset tube from the signal, -50 to +50; default 12",
+          "default": "12"
+        },
+        {
+          "name": "tolerance",
+          "type": "number",
+          "required": false,
+          "doc": "|phase| above this paints the offset tube in its alert colour; default 22",
+          "default": "22"
+        },
+        {
+          "name": "reference",
+          "type": "boolean",
+          "required": false,
+          "doc": "replace signal + offset with a single steady reference tube; default false",
+          "default": "false"
+        },
+        {
+          "name": "amplitude",
+          "type": "number",
+          "required": false,
+          "doc": "wave height as a share of the plot, 0 to 0.5; default 0.36",
+          "default": "0.36"
+        },
+        {
+          "name": "speed",
+          "type": "number",
+          "required": false,
+          "doc": "animation speed multiplier; 0 freezes the wave; default 1",
+          "default": "1"
+        },
+        {
+          "name": "cycles",
+          "type": "number",
+          "required": false,
+          "doc": "wave periods across the width; default 1.25",
+          "default": "1.25"
+        },
+        {
+          "name": "paused",
+          "type": "boolean",
+          "required": false,
+          "doc": "stop animating (the last frame stays); default false",
+          "default": "false"
+        },
+        {
+          "name": "axis",
+          "type": "boolean",
+          "required": false,
+          "doc": "tick marks and numbers along the bottom; default true",
+          "default": "true"
+        },
+        {
+          "name": "ticks",
+          "type": "EvaWaveformTicks",
+          "required": false,
+          "doc": "range, step and label format of the axis"
+        },
+        {
+          "name": "grid",
+          "type": "boolean",
+          "required": false,
+          "doc": "crosshair marks over the plot; default true",
+          "default": "true"
+        },
+        {
+          "name": "rails",
+          "type": "boolean",
+          "required": false,
+          "doc": "the top and bottom rails; default true",
+          "default": "true"
+        },
+        {
+          "name": "title",
+          "type": "ReactNode",
+          "required": false,
+          "doc": ""
+        },
+        {
+          "name": "subtitle",
+          "type": "ReactNode",
+          "required": false,
+          "doc": ""
+        },
+        {
+          "name": "readout",
+          "type": "boolean | EvaWaveformReadout",
+          "required": false,
+          "doc": "a value box in the header; `true` shows the signed phase"
+        },
+        {
+          "name": "legend",
+          "type": "boolean | EvaWaveformLegendItem[]",
+          "required": false,
+          "doc": "items under the plot; `true` lists the visible tubes; default none"
+        },
+        {
+          "name": "header",
+          "type": "boolean",
+          "required": false,
+          "doc": "set false to drop the title/readout box even when text is given; default true",
+          "default": "true"
+        },
+        {
+          "name": "colors",
+          "type": "EvaWaveformColors",
+          "required": false,
+          "doc": ""
+        },
+        {
+          "name": "height",
+          "type": "number | string",
+          "required": false,
+          "doc": "plot height when the component sits in a free-height parent"
+        },
+        {
+          "name": "ariaLabel",
+          "type": "string",
+          "required": false,
+          "doc": ""
+        },
+        {
+          "name": "className",
+          "type": "string",
+          "required": false,
+          "doc": ""
+        },
+        {
+          "name": "style",
+          "type": "CSSProperties",
+          "required": false,
+          "doc": ""
+        }
+      ],
+      "enums": {
+        "EvaWaveformTone": [
+          "signal",
+          "offset",
+          "carrier",
+          "reference"
+        ]
+      },
+      "classes": [
+        "eu-wf",
+        "eu-wf-head",
+        "eu-wf-titles",
+        "eu-wf-title",
+        "eu-wf-sub",
+        "eu-wf-readout",
+        "eu-wf-readout-lbl",
+        "eu-wf-readout-val",
+        "eu-wf-plot",
+        "eu-wf-canvas",
+        "eu-wf-legend"
+      ]
+    }
+  }
+}

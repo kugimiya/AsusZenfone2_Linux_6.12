@@ -37,3 +37,6 @@ vendor/lk2nd/lib/openssl/crypto/pkcs7/server.pem
 vendor/lk2nd/lib/openssl/crypto/pkcs7/t/s.pem
 vendor/lk2nd/lib/openssl/crypto/pkcs7/t/server.pem
 vendor/pmaports/device/archived/linux-xiaomi-latte/MOK.key
+
+# Временные дампы справочной документации Python (не для коммита).
+.docs-tmp/

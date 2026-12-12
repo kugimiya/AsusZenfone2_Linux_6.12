@@ -1,0 +1,924 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KugiKiosk // EVA-UI</title>
+<link rel="stylesheet" href="css/evangelion.css">
+<link rel="stylesheet" href="css/evangelion-themes.css">
+<link rel="stylesheet" href="css/evangelion-meter.css">
+<link rel="stylesheet" href="css/evangelion-sync.css">
+<style>
+  /* ---- kiosk-specific layout on top of EVA-UI tokens ---- */
+  html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; }
+  .eva-root { height: 100dvh; }
+  .eu-shell { height: 100%; }
+
+  .kk-head {
+    display: flex; align-items: center; gap: 14px;
+    padding: 10px 14px;
+    border-bottom: 2px solid var(--eu-border);
+    background: var(--eu-surface);
+  }
+  .kk-title {
+    display: inline-flex; align-items: baseline; gap: 8px;
+    padding: 3px 12px 2px;
+    border: 2px solid var(--eu-accent); border-radius: 6px;
+    color: var(--eu-accent);
+    font: 700 20px/1 var(--eva-telop), sans-serif;
+    letter-spacing: 0.06em;
+  }
+  .kk-title-jp { font: 800 16px/1 var(--eva-mincho), serif; letter-spacing: 0.04em; }
+  .kk-meta {
+    display: flex; flex-direction: column; gap: 3px; min-width: 0;
+    color: var(--eu-accent);
+    font: 700 13px/1.05 var(--eva-telop), sans-serif; letter-spacing: 0.06em;
+  }
+  .kk-meta-sub { color: var(--eu-muted); font: 400 11px/1 var(--eva-mono), monospace; letter-spacing: 0.04em; }
+  .kk-head .eu-sync-plate { margin-left: auto; }
+
+  .kk-body {
+    flex: 1; min-height: 0;
+    display: flex; flex-direction: column; gap: 10px;
+    padding: 10px 14px 14px;
+    overflow: hidden;
+  }
+
+  .kk-readouts {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+    border: 2px solid var(--eu-accent);
+    background: var(--eu-surface);
+  }
+  .kk-readouts > .eu-sync-ro + .eu-sync-ro { border-left: 2px solid var(--sy-frame-soft, rgba(240,135,36,0.34)); }
+
+  .kk-checks {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .kk-check {
+    display: flex; flex-direction: column; gap: 4px;
+    padding: 8px 10px;
+    border: 1.5px solid var(--eu-border);
+    background: var(--eu-surface);
+  }
+  .kk-check-name {
+    font: 700 11px/1 var(--eva-telop), sans-serif;
+    letter-spacing: 0.08em; text-transform: uppercase;
+    color: var(--eu-muted);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .kk-check-row { display: flex; align-items: baseline; gap: 8px; }
+  .kk-check-code {
+    font: 700 22px/1 var(--eva-mono), monospace;
+    color: var(--eu-mint);
+  }
+  .kk-check-code[data-bad="true"] { color: var(--eu-alert); text-shadow: var(--eu-alert-glow); }
+  .kk-check-url {
+    font: 400 10px/1.2 var(--eva-mono), monospace;
+    color: var(--eu-muted);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+
+  .kk-graphs {
+    flex: 1; min-height: 0;
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .kk-graph {
+    display: flex; flex-direction: column; gap: 4px;
+    padding: 8px 10px;
+    border: 1.5px solid var(--eu-border);
+    background: var(--eu-surface);
+    min-height: 0;
+  }
+  .kk-graph-head {
+    display: flex; justify-content: space-between; align-items: baseline;
+    font: 700 12px/1 var(--eva-telop), sans-serif;
+    letter-spacing: 0.08em; color: var(--eu-accent);
+    text-transform: uppercase;
+  }
+  .kk-graph-val { display: flex; gap: 10px; align-items: baseline; justify-content: flex-end; flex-wrap: wrap; font: 400 14px/1 var(--eva-mono), monospace; color: var(--eu-ink); }
+  .kk-lg { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; font: 400 12px/1 var(--eva-mono), monospace; }
+  .kk-lg i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; flex: none; }
+  .kk-graph canvas { flex: 1; min-height: 0; width: 100%; }
+
+  .kk-components {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    align-items: center;
+  }
+
+  .kk-alerts { display: flex; flex-direction: column; gap: 8px; }
+
+  .kk-foot {
+    display: flex; align-items: center; gap: 10px;
+    padding: 6px 14px;
+    border-top: 2px solid var(--eu-border);
+    font: 400 11px/1 var(--eva-mono), monospace;
+    color: var(--eu-muted);
+  }
+  .kk-foot .eu-badge { margin-left: auto; }
+
+  /* ---- orientation (mirrors the native Cairo rotation) ----
+     The host sets <html data-orient="..."> from the config `orientation`
+     (URL fragment on first load, kept fresh via __kugiUpdate). Rotating the
+     root keeps the EVA-UI layout readable in landscape, exactly like the
+     native view. Angles match ORIENT in kugikiosk.py: 0/180/90/270. */
+  .eva-root { transform-origin: center center; }
+
+  html[data-orient="portrait-flipped"] .eva-root {
+    transform: rotate(180deg);
+  }
+
+  html[data-orient="landscape"] .eva-root,
+  html[data-orient="landscape-flipped"] .eva-root {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    width: 100dvh;   /* logical width  = physical height */
+    height: 100dvw;  /* logical height = physical width  */
+    min-height: 0;
+    margin-left: -50dvh;  /* -width/2  */
+    margin-top: -50dvw;   /* -height/2 */
+  }
+  html[data-orient="landscape"] .eva-root {
+    transform: rotate(90deg);
+  }
+  html[data-orient="landscape-flipped"] .eva-root {
+    transform: rotate(270deg);
+  }
+
+  /* In rotated modes the shell must fill the (dimension-swapped) root, not
+     the physical viewport. */
+  html[data-orient="landscape"] .eu-shell,
+  html[data-orient="landscape-flipped"] .eu-shell {
+    width: 100%;
+    min-height: 0;
+    height: 100%;
+  }
+</style>
+<script>
+  // Orientation arrives as a URL fragment from the host. Applied before the
+  // first paint so the page never flashes unrotated.
+  (function () {
+    var o = (location.hash || "").replace(/^#/, "");
+    document.documentElement.setAttribute("data-orient", o || "portrait");
+  })();
+</script>
+</head>
+<body>
+<div class="eva-root">
+  <div class="eu-shell" id="shell" data-theme="original">
+
+    <header class="kk-head">
+      <span class="kk-title">KUGIKIOSK <span class="kk-title-jp">緊急</span></span>
+      <span class="kk-meta">
+        <span id="kk-source">STRATA FEED</span>
+        <span class="kk-meta-sub" id="kk-meta">waiting for data…</span>
+      </span>
+      <span class="eu-sync-plate" id="kk-plate" data-tone="neutral" role="status" aria-live="polite">STANDBY</span>
+    </header>
+
+    <main class="kk-body" id="kk-body" aria-label="dashboard sections"></main>
+
+    <footer class="kk-foot">
+      <span id="kk-clock">--:--:--</span>
+      <span id="kk-rev">rev 0</span>
+      <span class="eu-badge" data-variant="monolith" id="kk-mode">EVA-UI</span>
+    </footer>
+
+  </div>
+</div>
+
+<script>
+"use strict";
+// ---------------------------------------------------------------------------
+// KugiKiosk EVA-UI page. Data is pushed from the Python host:
+//   window.__kugiUpdate({metrics, checks, meta})
+// The host calls this via WebKitWebView.evaluate_javascript on every fetch.
+// ---------------------------------------------------------------------------
+
+const $ = (id) => document.getElementById(id);
+
+const state = {
+  metrics: null,
+  checks: {},
+  checkUrls: {},
+  meta: {},
+  rev: 0,
+  webLayout: [],    // [{readouts|graphs:{columns,items}} | {checks:{columns}} | {alerts:bool}]
+};
+
+// --- helpers ---------------------------------------------------------------
+
+function walkPath(data, path) {
+  if (!data || typeof data !== "object") return [false, undefined];
+  const parts = String(path).split(".");
+  let cur = data;
+  for (const p of parts) {
+    if (cur == null || typeof cur !== "object") return [false, undefined];
+    if (Array.isArray(cur)) {
+      const i = Number(p);
+      if (!Number.isInteger(i) || i < 0 || i >= cur.length) return [false, undefined];
+      cur = cur[i];
+    } else {
+      if (!(p in cur)) return [false, undefined];
+      cur = cur[p];
+    }
+  }
+  return [true, cur];
+}
+
+function fmtNum(v) {
+  if (typeof v !== "number" || !Number.isFinite(v)) return String(v);
+  if (Number.isInteger(v)) return String(v);
+  const a = Math.abs(v);
+  if (a >= 100) return v.toFixed(0);
+  if (a >= 10) return v.toFixed(1);
+  if (a >= 1) return v.toFixed(2);
+  return v.toFixed(3);
+}
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+// --- stat tiles -------------------------------------------------------------
+
+function fillReadouts(host, opts) {
+  host.textContent = "";
+  const items = (opts && opts.items) || [];
+  for (const r of items) {
+    const [found, val] = walkPath(state.metrics, r.path);
+    const tile = el("div", "eu-sync-ro eu-sync-part");
+    tile.dataset.tone = r.tone || "default";
+    const k = el("span", "eu-sync-ro-k");
+    if (r.label != null) k.appendChild(document.createTextNode(r.label));
+    if (r.labelJp != null) {
+      const jp = document.createElement("i");
+      jp.textContent = r.labelJp;
+      k.appendChild(jp);
+    }
+    tile.appendChild(k);
+    const v = el("span", "eu-sync-ro-v");
+    const b = el("b", null, found ? fmtNum(val) : (state.metrics ? "(missing)" : "(no data)"));
+    v.appendChild(b);
+    if (r.unit) v.appendChild(el("small", null, r.unit));
+    tile.appendChild(v);
+    if (r.caption) tile.appendChild(el("span", "eu-sync-ro-sub", r.caption));
+    host.appendChild(tile);
+  }
+}
+
+// --- checks -----------------------------------------------------------------
+
+function checkTone(code) {
+  if (code === "200" || code === "201" || code === "204" || code === "301" || code === "302") return "ok";
+  if (code === "000") return "neutral";
+  return "alert";
+}
+
+function fillChecks(host, opts) {
+  host.textContent = "";
+  const names = Object.keys(state.checkUrls);
+  if (!names.length) {
+    host.style.display = "none";
+    return;
+  }
+  host.style.display = "";
+  for (const name of names) {
+    const code = state.checks[name] || "000";
+    const tone = checkTone(code);
+    const card = el("div", "kk-check");
+    card.appendChild(el("span", "kk-check-name", name));
+    const row = el("div", "kk-check-row");
+    const codeEl = el("span", "kk-check-code", code);
+    if (tone === "alert") codeEl.dataset.bad = "true";
+    row.appendChild(codeEl);
+    const plate = el("span", "eu-sync-plate");
+    plate.dataset.tone = tone;
+    plate.textContent = tone === "ok" ? "NOMINAL" : tone === "alert" ? "ALERT" : "STANDBY";
+    row.appendChild(plate);
+    card.appendChild(row);
+    card.appendChild(el("span", "kk-check-url", state.checkUrls[name]));
+    host.appendChild(card);
+  }
+}
+
+// --- alerts -----------------------------------------------------------------
+
+function fillAlerts(host, opts) {
+  host.textContent = "";
+  const bad = [];
+  for (const name of Object.keys(state.checkUrls)) {
+    const code = state.checks[name] || "000";
+    if (checkTone(code) === "alert") bad.push({ name, code, url: state.checkUrls[name] });
+  }
+  if (state.meta && state.meta.metrics_error) {
+    bad.push({ name: "metrics feed", code: "ERR", url: state.meta.metrics_url || "" });
+  }
+  if (!bad.length) { host.style.display = "none"; return; }
+  host.style.display = "";
+  for (const b of bad) {
+    const a = el("div", "eu-alert");
+    a.dataset.variant = "emergency";
+    const rail = el("div", "eu-alert-rail eu-alert-hazard");
+    a.appendChild(rail);
+    const body = el("div", "eu-alert-body");
+    const head = el("div", "eu-alert-head");
+    head.appendChild(el("span", "eu-alert-jp", "警報"));
+    head.appendChild(el("span", "eu-alert-title", b.name.toUpperCase() + " // " + b.code));
+    body.appendChild(head);
+    body.appendChild(el("p", "eu-alert-desc", b.url));
+    a.appendChild(body);
+    host.appendChild(a);
+  }
+}
+
+// --- graphs (canvas, EVA-UI palette) ----------------------------------------
+
+function cssVar(name, fallback) {
+  const v = getComputedStyle($("shell")).getPropertyValue(name);
+  return (v && v.trim()) || fallback;
+}
+
+// Resolve a curve color: "var(--eu-…)" → the themed value (the canvas needs a
+// concrete color); a literal "#rgb"/"rgb(…)" is returned as-is.
+function resolveColor(c, fallback) {
+  if (!c) return fallback;
+  const m = String(c).match(/^var\(\s*(--[\w-]+)\s*\)/);
+  return m ? cssVar(m[1], fallback) : String(c);
+}
+
+function drawGraph(canvas, spec, seriesData) {
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (w < 4 || h < 4) return;
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+  }
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+
+  const accent = cssVar("--eu-accent", "#f08724");
+  const border = cssVar("--eu-border", "rgba(240,135,36,0.5)");
+  const muted = cssVar("--eu-muted", "rgba(244,232,220,0.62)");
+
+  // Each entry: {color, unit, data:number[]}. Colors resolve var(--…) at draw
+  // time so they follow the theme; data is never written back into the spec.
+  const series = (seriesData || []).map((sd) => ({
+    color: resolveColor(sd.curve && sd.curve.color, accent),
+    unit: (sd.curve && sd.curve.unit) || "",
+    data: (sd.data || []).filter((v) => typeof v === "number" && Number.isFinite(v)),
+  }));
+
+  const padL = 34, padR = 6, padT = 6, padB = 14;
+  const iw = w - padL - padR, ih = h - padT - padB;
+  if (iw <= 0 || ih <= 0) return;
+
+  // Shared y bounds: chart-level min/max, else autoscale across every curve.
+  let lo = spec.min, hi = spec.max;
+  const all = [];
+  for (const s of series) for (const v of s.data) all.push(v);
+  if (lo == null || hi == null) {
+    if (all.length) {
+      lo = Math.min(...all); hi = Math.max(...all);
+      if (hi === lo) { hi = lo + 1; }
+      const span = (hi - lo) * 0.1;
+      if (lo == null) lo = Math.max(0, lo - span);
+      if (hi == null) hi = hi + span;
+    } else { lo = 0; hi = 1; }
+  }
+  const Y = (v) => padT + ih - ((Math.min(Math.max(v, lo), hi) - lo) / (hi - lo)) * ih;
+  const Xfor = (len) => (i) => padL + (len > 1 ? (i * iw) / (len - 1) : iw / 2);
+
+  // grid
+  ctx.strokeStyle = border;
+  ctx.lineWidth = 1;
+  ctx.globalAlpha = 0.35;
+  for (let g = 0; g <= 4; g++) {
+    const y = padT + (ih * g) / 4;
+    ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+
+  // y labels
+  ctx.fillStyle = muted;
+  ctx.font = "10px 'Share Tech Mono', monospace";
+  ctx.textAlign = "right";
+  ctx.textBaseline = "middle";
+  for (let g = 0; g <= 2; g++) {
+    const v = hi - ((hi - lo) * g) / 2;
+    ctx.fillText(fmtNum(v), padL - 4, padT + (ih * g) / 2);
+  }
+
+  if (!all.length) {
+    ctx.fillStyle = muted;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = "11px 'Share Tech Mono', monospace";
+    ctx.fillText("(no data)", w / 2, h / 2);
+    return;
+  }
+
+  const single = series.length === 1;
+  for (const s of series) {
+    if (!s.data.length) continue;
+    const X = Xfor(s.data.length);
+    // area fill only for a single curve (keeps the original look; two
+    // overlapping translucent fills would read as a muddy stacked area)
+    if (single) {
+      ctx.beginPath();
+      ctx.moveTo(X(0), Y(s.data[0]));
+      for (let i = 1; i < s.data.length; i++) ctx.lineTo(X(i), Y(s.data[i]));
+      ctx.lineTo(X(s.data.length - 1), padT + ih);
+      ctx.lineTo(X(0), padT + ih);
+      ctx.closePath();
+      ctx.fillStyle = s.color;
+      ctx.globalAlpha = 0.12;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+    // line
+    ctx.beginPath();
+    ctx.moveTo(X(0), Y(s.data[0]));
+    for (let i = 1; i < s.data.length; i++) ctx.lineTo(X(i), Y(s.data[i]));
+    ctx.strokeStyle = s.color;
+    ctx.lineWidth = 2;
+    ctx.lineJoin = "round";
+    ctx.stroke();
+    // last value dot
+    const lx = X(s.data.length - 1), ly = Y(s.data[s.data.length - 1]);
+    ctx.beginPath();
+    ctx.arc(lx, ly, 3, 0, Math.PI * 2);
+    ctx.fillStyle = s.color;
+    ctx.fill();
+  }
+
+  // current-value text: single curve only (multi curves use the header legend)
+  if (single && series[0].data.length) {
+    const s = series[0];
+    ctx.fillStyle = cssVar("--eu-ink", "#f4e8dc");
+    ctx.font = "700 11px 'Barlow Condensed', sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    const last = s.data[s.data.length - 1];
+    ctx.fillText(fmtNum(last) + (s.unit ? " " + s.unit : ""), padL + 4, padT + 2);
+  }
+}
+
+function fillGraphs(host, opts) {
+  const items = (opts && opts.items) || [];
+  // build DOM once per structure, then just redraw canvases (keeps them stable)
+  if (host.childElementCount !== items.length) {
+    host.textContent = "";
+    for (const spec of items) {
+      const curves = spec.series || [];
+      const card = el("div", "kk-graph");
+      const head = el("div", "kk-graph-head");
+      head.appendChild(el("span", "kk-graph-title", spec.label || (curves[0] && curves[0].label) || ""));
+      const val = el("span", "kk-graph-val");
+      head.appendChild(val);
+      card.appendChild(head);
+      const cv = document.createElement("canvas");
+      card.appendChild(cv);
+      host.appendChild(card);
+    }
+  }
+  const cards = host.children;
+  items.forEach((spec, i) => {
+    const card = cards[i];
+    if (!card) return;
+    const curves = spec.series || [];
+    // Resolve each curve's data into a side structure; the spec is never
+    // mutated, so the renderBody signature stays stable across ticks.
+    const seriesData = curves.map((c) => {
+      const [found, val] = walkPath(state.metrics, c.path);
+      return { curve: c, data: found && Array.isArray(val) ? val : [] };
+    });
+    const valEl = card.querySelector(".kk-graph-val");
+    if (valEl) {
+      valEl.textContent = "";
+      if (seriesData.length > 1) {
+        // multi-curve: a small color-keyed legend (label + latest value)
+        for (const sd of seriesData) {
+          const item = el("span", "kk-lg");
+          const sw = document.createElement("i");
+          sw.style.background = (sd.curve && sd.curve.color) || "#f08724";
+          item.appendChild(sw);
+          const nums = sd.data.filter((v) => typeof v === "number" && Number.isFinite(v));
+          const last = nums.length ? nums[nums.length - 1] : null;
+          item.appendChild(
+            document.createTextNode(
+              ((sd.curve && sd.curve.label) || (sd.curve && sd.curve.path) || "") +
+                (last != null ? " " + fmtNum(last) + (sd.curve.unit ? " " + sd.curve.unit : "") : "")
+            )
+          );
+          valEl.appendChild(item);
+        }
+      } else if (seriesData.length === 1) {
+        const sd = seriesData[0];
+        const nums = sd.data.filter((v) => typeof v === "number" && Number.isFinite(v));
+        const last = nums.length ? nums[nums.length - 1] : null;
+        valEl.textContent = last != null ? fmtNum(last) + (sd.curve.unit ? " " + sd.curve.unit : "") : "";
+      }
+    }
+    drawGraph(card.querySelector("canvas"), spec, seriesData);
+  });
+}
+
+// --- generic EVA-UI components (component: catalog) -------------------------
+// Descriptors for components rendered from `components:` web_layout sections.
+// Each descriptor: build(spec) -> root element, update(root, spec, data).
+// Data binding (`bind`, `tone_if`) resolves against state.metrics every tick;
+// the spec object is never mutated. The prop vocabulary per component lives in
+// web/registry/index.json (generated by tools/extract-reg.py); DOM structure
+// mirrors the official registry TSX 1:1 (classes / data-* / aria).
+
+const LEVEL_TONE = { optimum: "mint", suboptimal: "amber", critical: "red" };
+
+function clampN(n, lo, hi) { return Math.min(hi, Math.max(lo, n)); }
+
+// HTML <meter> region algorithm (mirrors registry meterLevel()).
+function meterLevel(value, min, max, low, high, optimum) {
+  if (min == null) min = 0;
+  if (max == null) max = 100;
+  const v = clampN(value, min, max);
+  const lo = clampN(low != null ? low : min, min, max);
+  const hi = clampN(high != null ? high : max, lo, max);
+  const opt = clampN(optimum != null ? optimum : (min + max) / 2, min, max);
+  if (opt < lo) return v <= lo ? "optimum" : (v <= hi ? "suboptimal" : "critical");
+  if (opt > hi) return v >= hi ? "optimum" : (v >= lo ? "suboptimal" : "critical");
+  return (v >= lo && v <= hi) ? "optimum" : "suboptimal";
+}
+
+function gaugePct(value, min, max) {
+  if (min == null) min = 0;
+  if (max == null) max = 100;
+  const span = (max - min) || 1;
+  return clampN(((value - min) / span) * 100, 0, 100);
+}
+
+// Value readout: `unit` -> raw value + unit; else the official "78%" default.
+function gaugeValueText(value, spec, min, max) {
+  const p = (spec && spec.props) || {};
+  if (value == null || !Number.isFinite(value)) return "";
+  if (p.unit) return fmtNum(value) + " " + p.unit;
+  return gaugePct(value, min, max).toFixed(0) + "%";
+}
+
+// Resolve a metric path to a single current number. A gauge may `bind` the
+// very same path a graph series uses: history arrays (e.g. history.gpu_util)
+// collapse to their last finite sample (the newest value), plain scalars pass
+// through, and numeric strings are coerced. Returns null when nothing numeric
+// is found. This keeps `bind: history.X` working for gauges without forcing a
+// separate scalar path in the config.
+function metricScalar(path) {
+  const [found, val] = walkPath(state.metrics, path);
+  if (!found) return null;
+  if (typeof val === "number") return Number.isFinite(val) ? val : null;
+  if (Array.isArray(val)) {
+    for (let i = val.length - 1; i >= 0; i--) {
+      const n = Number(val[i]);
+      if (val[i] != null && val[i] !== "" && Number.isFinite(n)) return n;
+    }
+    return null;
+  }
+  if (val != null && val !== "" && Number.isFinite(Number(val))) return Number(val);
+  return null;
+}
+
+function resolveComponentData(spec) {
+  const p = (spec && spec.props) || {};
+  const data = { value: null, tone: null };
+  if (p.bind) {
+    data.value = metricScalar(p.bind);
+  } else if (p.value != null) {
+    data.value = p.value;
+  }
+  if (p.tone_if) {
+    const ti = p.tone_if;
+    const v = metricScalar(ti.path);
+    if (v != null) {
+      const thr = ti.value;
+      let hit = false;
+      if (ti.op === ">") hit = v > thr;
+      else if (ti.op === ">=") hit = v >= thr;
+      else if (ti.op === "<") hit = v < thr;
+      else if (ti.op === "<=") hit = v <= thr;
+      else if (ti.op === "==") hit = v === thr;
+      else if (ti.op === "!=") hit = v !== thr;
+      if (hit) data.tone = ti.tone || "alert";
+    }
+  }
+  return data;
+}
+
+const COMPONENTS = {
+  progress: {
+    build(spec) {
+      const p = spec.props || {};
+      const root = el("div", "eu-progress eu-mtr" + (p.box ? " eu-life-box eu-mtr-box" : ""));
+      root.dataset.tone = p.tone || "mint";
+      root.setAttribute("role", "progressbar");
+      root.setAttribute("aria-valuemin", String(p.min != null ? p.min : 0));
+      root.setAttribute("aria-valuemax", String(p.max != null ? p.max : 100));
+      if (!p.label) root.setAttribute("aria-label", "Progress");
+      if (p.label || p.showValue) {
+        const head = el("div", "eu-prog-head");
+        if (p.label) head.appendChild(el("span", "eu-field-label", p.label));
+        if (p.showValue) head.appendChild(el("span", "eu-ctrl-val eu-mtr-val", ""));
+        root.appendChild(head);
+      }
+      const track = el("div", "eu-prog-track");
+      track.dataset.size = p.size || "md";
+      const fill = el("div", "eu-prog-fill eu-mtr-fill");
+      if (p.indeterminate) { track.dataset.indeterminate = ""; fill.dataset.indeterminate = ""; }
+      track.appendChild(fill);
+      root.appendChild(track);
+      return root;
+    },
+    update(root, spec, data) {
+      const p = spec.props || {};
+      const min = p.min != null ? p.min : 0;
+      const max = p.max != null ? p.max : 100;
+      if (data.tone) root.dataset.tone = data.tone;
+      const fill = root.querySelector(".eu-prog-fill");
+      if (fill && !p.indeterminate) {
+        if (data.value != null && Number.isFinite(data.value)) {
+          fill.style.width = gaugePct(data.value, min, max).toFixed(3) + "%";
+          root.setAttribute("aria-valuenow", String(data.value));
+        } else {
+          fill.style.width = "0%";
+          root.removeAttribute("aria-valuenow");
+        }
+      }
+      const valEl = root.querySelector(".eu-mtr-val");
+      if (valEl && p.showValue) valEl.textContent = gaugeValueText(data.value, spec, min, max);
+    },
+  },
+
+  meter: {
+    build(spec) {
+      const p = spec.props || {};
+      const min = p.min != null ? p.min : 0;
+      const max = p.max != null ? p.max : 100;
+      const root = el("div", "eu-progress eu-mtr" + (p.box ? " eu-life-box eu-mtr-box" : ""));
+      root.dataset.tone = p.tone || "mint";
+      root.setAttribute("role", "meter");
+      root.setAttribute("aria-valuemin", String(min));
+      root.setAttribute("aria-valuemax", String(max));
+      if (!p.label) root.setAttribute("aria-label", "Meter");
+      if (p.label || p.showValue) {
+        const head = el("div", "eu-prog-head");
+        if (p.label) head.appendChild(el("span", "eu-field-label", p.label));
+        if (p.showValue) head.appendChild(el("span", "eu-ctrl-val eu-mtr-val", ""));
+        root.appendChild(head);
+      }
+      const rail = el("div", "eu-mtr-rail");
+      const cells = (p.segments != null && p.segments > 0) ? Math.round(p.segments) : 0;
+      if (cells) {
+        const track = el("div", "eu-mtr-cells");
+        track.dataset.size = p.size || "md";
+        for (let i = 0; i < cells; i++) track.appendChild(el("span", "eu-mtr-cell"));
+        rail.appendChild(track);
+      } else {
+        const track = el("div", "eu-prog-track");
+        track.dataset.size = p.size || "md";
+        track.appendChild(el("div", "eu-prog-fill eu-mtr-fill"));
+        rail.appendChild(track);
+      }
+      const showMarks = (p.marks != null) ? p.marks : (p.low != null || p.high != null);
+      if (showMarks) {
+        const span = (max - min) || 1;
+        for (const n of [p.low, p.high]) {
+          if (n == null || n <= min || n >= max) continue;
+          const m = el("span", "eu-mtr-mark");
+          m.style.insetInlineStart = (((n - min) / span) * 100).toFixed(3) + "%";
+          m.setAttribute("aria-hidden", "");
+          rail.appendChild(m);
+        }
+      }
+      root.appendChild(rail);
+      let tickCount = 0;
+      if (p.ticks === true) tickCount = 10;
+      else if (typeof p.ticks === "number") tickCount = Math.max(1, Math.round(p.ticks));
+      if (tickCount) {
+        const ticks = el("div", "eu-mtr-ticks");
+        ticks.setAttribute("aria-hidden", "");
+        for (let i = 0; i <= tickCount; i++) {
+          const t = el("span", "eu-mtr-tick");
+          if (i === 0 || i === tickCount || i * 2 === tickCount) t.dataset.major = "";
+          t.style.insetInlineStart = ((i / tickCount) * 100).toFixed(3) + "%";
+          ticks.appendChild(t);
+        }
+        root.appendChild(ticks);
+      }
+      return root;
+    },
+    update(root, spec, data) {
+      const p = spec.props || {};
+      const min = p.min != null ? p.min : 0;
+      const max = p.max != null ? p.max : 100;
+      if (data.value != null && Number.isFinite(data.value)) {
+        const level = meterLevel(data.value, min, max, p.low, p.high, p.optimum);
+        root.dataset.tone = p.tone || LEVEL_TONE[level] || "mint";
+        root.dataset.level = level;
+        root.setAttribute("aria-valuenow", String(data.value));
+        const frac = clampN((data.value - min) / ((max - min) || 1), 0, 1);
+        const cells = root.querySelectorAll(".eu-mtr-cell");
+        if (cells.length) {
+          const lit = Math.round(frac * cells.length);
+          cells.forEach((c, i) => { if (i < lit) c.dataset.lit = ""; else delete c.dataset.lit; });
+        } else {
+          const fill = root.querySelector(".eu-prog-fill");
+          if (fill) fill.style.width = (frac * 100).toFixed(3) + "%";
+        }
+      } else {
+        root.dataset.tone = p.tone || "mint";
+        root.dataset.level = "";
+        const fill = root.querySelector(".eu-prog-fill");
+        if (fill) fill.style.width = "0%";
+        root.removeAttribute("aria-valuenow");
+      }
+      const valEl = root.querySelector(".eu-mtr-val");
+      if (valEl && p.showValue) valEl.textContent = gaugeValueText(data.value, spec, min, max);
+    },
+  },
+};
+
+function fillComponents(host, opts) {
+  const items = (opts && opts.items) || [];
+  // Rebuild when the item list changes shape (count or component identity).
+  let needRebuild = host.childElementCount !== items.length;
+  if (!needRebuild) {
+    for (let i = 0; i < items.length; i++) {
+      const c = host.children[i];
+      if (!c || c.dataset.kkComponent !== items[i].component) { needRebuild = true; break; }
+    }
+  }
+  if (needRebuild) {
+    host.textContent = "";
+    for (const spec of items) {
+      const desc = COMPONENTS[spec.component];
+      const root = desc ? desc.build(spec) : el("div", "kk-empty");
+      root.dataset.kkComponent = spec.component;
+      if (spec.span && spec.span > 1) root.style.gridColumn = "span " + spec.span;
+      host.appendChild(root);
+    }
+  }
+  const roots = host.children;
+  items.forEach((spec, i) => {
+    const root = roots[i];
+    const desc = COMPONENTS[spec.component];
+    if (!root || !desc) return;
+    desc.update(root, spec, resolveComponentData(spec));
+  });
+}
+
+// --- body: dynamic sections driven by web_layout ------------------------------
+
+function secType(sec) {
+  return sec && typeof sec === "object" ? Object.keys(sec)[0] : null;
+}
+function secOpts(sec) {
+  const t = secType(sec);
+  const v = t ? sec[t] : null;
+  return v && typeof v === "object" ? v : {};
+}
+function defaultCols(t) {
+  return (t === "graphs" || t === "components") ? 2 : 3;
+}
+
+let bodySig = null;
+
+function renderBody() {
+  const host = $("kk-body");
+  if (!host) return;
+  // Drop alerts sections that are explicitly disabled.
+  const layout = (state.webLayout || []).filter((sec) => {
+    const t = secType(sec);
+    return !(t === "alerts" && sec.alerts === false);
+  });
+  const sig = JSON.stringify(layout);
+  if (sig !== bodySig) {
+    // Structure changed -> rebuild section containers (fresh canvases).
+    host.textContent = "";
+    for (const sec of layout) {
+      const t = secType(sec);
+      if (!t) continue;
+      const o = secOpts(sec);
+      const section = el("section", "kk-sec kk-" + t);
+      section.setAttribute("aria-label", t);
+      if (t === "readouts" || t === "graphs" || t === "checks" || t === "components") {
+        let cols = parseInt(o.columns, 10);
+        if (!Number.isFinite(cols) || cols < 1) cols = defaultCols(t);
+        cols = Math.max(1, Math.min(12, cols));
+        section.style.gridTemplateColumns = "repeat(" + cols + ", minmax(0, 1fr))";
+      }
+      host.appendChild(section);
+    }
+    bodySig = sig;
+  }
+  // Structure unchanged -> reuse containers, just refresh contents.
+  const sections = host.children;
+  layout.forEach((sec, i) => {
+    const t = secType(sec);
+    const o = secOpts(sec);
+    const hostEl = sections[i];
+    if (!hostEl || !t) return;
+    if (t === "readouts") fillReadouts(hostEl, o);
+    else if (t === "graphs") fillGraphs(hostEl, o);
+    else if (t === "checks") fillChecks(hostEl, o);
+    else if (t === "alerts") fillAlerts(hostEl, o);
+    else if (t === "components") fillComponents(hostEl, o);
+  });
+}
+
+// --- header / footer ----------------------------------------------------------
+
+function renderHeader() {
+  const m = state.metrics;
+  const plate = $("kk-plate");
+  let tone = "neutral", label = "STANDBY";
+  if (state.meta && state.meta.metrics_error) {
+    tone = "alert"; label = "FEED DOWN";
+  } else if (m) {
+    const anyBad = Object.keys(state.checkUrls).some((n) => checkTone(state.checks[n] || "000") === "alert");
+    if (anyBad) { tone = "alert"; label = "ALERT"; }
+    else { tone = "ok"; label = "NOMINAL"; }
+  }
+  plate.dataset.tone = tone;
+  plate.textContent = label;
+
+  $("kk-source").textContent = (state.meta && state.meta.metrics_url) ? "STRATA FEED" : "NO FEED";
+  const meta = $("kk-meta");
+  if (state.meta && state.meta.metrics_error) {
+    meta.textContent = "error: " + state.meta.metrics_error;
+  } else if (m) {
+    meta.textContent = "updated " + new Date().toLocaleTimeString() + " · rev " + state.rev;
+  } else {
+    meta.textContent = "waiting for data…";
+  }
+  $("kk-rev").textContent = "rev " + state.rev;
+}
+
+function tickClock() {
+  $("kk-clock").textContent = new Date().toLocaleTimeString();
+}
+
+// --- public entry point --------------------------------------------------------
+
+window.__kugiUpdate = function (payload) {
+  var orientChanged = false;
+  try {
+    if (payload && typeof payload === "object") {
+      if (payload.metrics !== undefined) state.metrics = payload.metrics;
+      if (payload.checks !== undefined) state.checks = payload.checks || {};
+      if (payload.check_urls !== undefined) state.checkUrls = payload.check_urls || {};
+      if (payload.meta !== undefined) state.meta = payload.meta || {};
+      if (payload.web_layout !== undefined) state.webLayout = payload.web_layout || [];
+      if (payload.theme !== undefined) $("shell").dataset.theme = payload.theme;
+      if (payload.orient !== undefined) {
+        var next = payload.orient || "portrait";
+        if (document.documentElement.getAttribute("data-orient") !== next) {
+          document.documentElement.setAttribute("data-orient", next);
+          orientChanged = true;
+        }
+      }
+      state.rev = (state.rev || 0) + 1;
+    }
+    renderHeader();
+    renderBody();
+    // After a rotation the canvas boxes change size; redraw once layout settles.
+    if (orientChanged) requestAnimationFrame(renderBody);
+  } catch (err) {
+    console.error("kugi update failed:", err);
+  }
+};
+
+window.__kugiTheme = function (theme) {
+  $("shell").dataset.theme = theme || "original";
+};
+
+// initial empty render + clock
+renderHeader();
+renderBody();
+tickClock();
+setInterval(tickClock, 1000);
+
+// tell the host we're ready
+try {
+  if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.kugi) {
+    window.webkit.messageHandlers.kugi.postMessage(JSON.stringify({ type: "ready" }));
+  }
+} catch (e) { /* no bridge (e.g. opened in a normal browser) */ }
+</script>
+</body>
+</html>
