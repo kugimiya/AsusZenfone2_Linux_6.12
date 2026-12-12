@@ -1,9 +1,14 @@
 # План: полная интеграция EVA-UI в KugisKiosk (WebView)
 
-> Статус: **Phase 0 реализован и проверен на устройстве**; фазы 1–4 — план.
+> Статус: **Phase 0 реализован и проверен на устройстве**; Phase 1 начата
+> (Level Bars ✅); фазы 2–4 — план.
 > Дата: 2026-06-25 (сессия), rev.3 — 2026-12-13: Phase 0 закрыта (реестр 42/42,
 > экстрактор, валидаторы + дескрипторы progress/meter, DSL bind/tone_if, тесты);
 > зафиксирован и исправлен баг `bind` для history-массивов.
+> rev.4 — 2026-12-13: **Level Bars** реализован и проверен на устройстве
+> (per-column `bind`/`value`, threshold-линия + bad-колонки, segments/labels/box);
+> подготовлены CSS-экстракты charts/area-chart/waveform + registry
+> `eva-chart-styles.json` (заготовки для chart/waveform-компонентов).
 > Цель: подключить **все 42 компонента** библиотеки
 > 弐拾六EVA-UI (<https://www.ff.bio/ui/evangelion>) в web-режим KugisKiosk
 > с поддержкой **всех их пропсов**, настраиваемых из YAML (`web_layout:`).
@@ -277,8 +282,10 @@ CSS EVA-UI. Registry-TSX служит **спецификацией** DOM-стр�
   конфигурируемыми (сейчас захардкожены). Интерактивный Display
   (Accordion, Collapsible) — перенесён в Phase 2.
 - Telemetry (все пассивные): Area/Bar/Line Chart (обобщить текущий `drawGraph`),
-  Hex Field, Connectors, Countdown, Logic Flow, Waveform, Level Bars,
-  Phase Plot, Scope, Offset Strips, System Map, Table, Topographic Map.
+  Hex Field, Connectors, Countdown, Logic Flow, Waveform, **Level Bars ✅**
+  (per-column `bind`/`value`, `threshold` + safety-line, bad-колонки,
+  `segments`/`labels`/`box`; проверен на устройстве), Phase Plot, Scope,
+  Offset Strips, System Map, Table, Topographic Map.
   (Progress и Meter ✅ уже реализованы в Phase 0 как пилоты фундамента.)
 - Приоритет внутри фазы — по запросу пользователя (сначала самые информативные).
 

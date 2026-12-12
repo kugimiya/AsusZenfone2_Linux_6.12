@@ -642,11 +642,76 @@ def _norm_meter_props(p):
     return out
 
 
+def _norm_level_bar_column(c):
+    """One level-bars column: needs `bind` or `value`; None if unusable."""
+    if not isinstance(c, dict):
+        return None
+    out = {}
+    key = _norm_text(c.get("key"))
+    if key:
+        out["key"] = key
+    label = _norm_text(c.get("label"))
+    if label:
+        out["label"] = label
+    bind = _norm_text(c.get("bind"))
+    if bind:
+        out["bind"] = bind
+    if is_number(c.get("value")):
+        out["value"] = float(c["value"])
+    if not out.get("bind") and "value" not in out:
+        return None  # a column with no data source is dropped
+    if is_number(c.get("max")):
+        out["max"] = float(c["max"])
+    tone = _norm_text(c.get("tone"))
+    if tone in _GAUGE_TONES:
+        out["tone"] = tone
+    return out
+
+
+def _norm_level_bars_props(p):
+    """Validate EvaLevelBars props (subset); None if p is not a map.
+
+    `columns` is the component's data and is required: a list of
+    `{key?, label?, bind?|value, max?, tone?}`. `bind` per column follows the
+    same rules as gauge `bind` (history arrays collapse to the newest sample,
+    resolved in JS). KugisKiosk extension: per-column `bind` replaces the
+    static `value` of the official prop.
+    """
+    if not isinstance(p, dict):
+        return None
+    raw_cols = p.get("columns")
+    if not isinstance(raw_cols, list) or not raw_cols:
+        return None
+    cols = [c for c in (_norm_level_bar_column(c) for c in raw_cols[:12]) if c]
+    if not cols:
+        return None
+    out = {"columns": cols}
+    label = _norm_text(p.get("label"))
+    if label:
+        out["label"] = label
+    tlabel = (_norm_text(p.get("thresholdLabel"))
+              or _norm_text(p.get("threshold_label"))
+              or _norm_text(p.get("thresholdlabel")))
+    if tlabel:
+        out["thresholdLabel"] = tlabel
+    if is_number(p.get("max")):
+        out["max"] = float(p["max"])
+    if is_number(p.get("threshold")):
+        out["threshold"] = float(p["threshold"])
+    if is_number(p.get("segments")) and float(p["segments"]) >= 1:
+        out["segments"] = int(p["segments"])
+    for k in ("thresholdLine", "labels", "box"):
+        if k in p:
+            out[k] = bool(p[k])
+    return out
+
+
 _COMPONENT_VALIDATORS = {
     "progress": _norm_progress_props,
     "meter": _norm_meter_props,
+    "level-bars": _norm_level_bars_props,
     # Phase 1/2 add: line-chart, bar-chart, area-chart, stat-tile, badge,
-    # level-bars, waveform, … (one validator per slug; see registry index).
+    # waveform, … (one validator per slug; see registry index).
 }
 
 

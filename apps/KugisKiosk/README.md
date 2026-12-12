@@ -159,6 +159,8 @@ web_layout:
         - {component: progress, props: {label: GPU ALERT, bind: history.gpu_util, min: 0, max: 100, showValue: true, size: sm, tone_if: {path: history.gpu_util, op: ">", value: 90, tone: red}}}
         # segmented meter: mint inside 30..80, amber outside
         - {component: meter, props: {label: CPU LOAD, bind: history.cpu, min: 0, max: 100, low: 30, high: 80, segments: 10, showValue: true}}
+        # multi-column level bars: columns below the threshold light up red
+        - {component: level-bars, props: {label: SYSTEM LEVELS, threshold: 30, thresholdLabel: MIN 30%, segments: 10, columns: [{label: GPU, bind: history.gpu_util}, {label: CPU, bind: history.cpu, max: 100}]}}
 ```
 
 | Item key | Meaning |
@@ -182,7 +184,8 @@ validates the structure, it never evaluates `bind`/`tone_if`:
 
 #### Catalog
 
-Phase 0 ships two gauges; charts, tiles and the rest land in later phases.
+Ships so far: `progress` + `meter` (Phase 0) and `level-bars` (Phase 1);
+charts, tiles and the rest land in later phases.
 
 **`progress`** — a linear gauge (`EvaProgress`):
 
@@ -219,15 +222,34 @@ inside the `low`..`high` band → *optimum* (`mint`), outside → *suboptimal*
 zone. An explicit `tone` always wins; with no `low`/`high` set everything reads
 `mint`.
 
+**`level-bars`** — several segmented columns fed from the feed (`EvaLevelBars`):
+
+| Prop | Values |
+| --- | --- |
+| `columns` | **required** list; each column `{key?, label?, bind? \| value, max?, tone?}` — a column needs `bind` or `value`, sourceless columns are dropped |
+| `label` | text — panel name (head + accessible name) |
+| `thresholdLabel` | text — red caption beside the label (`threshold_label`/`thresholdlabel` also accepted) |
+| `threshold` | number — threshold line; columns below it light up **red** |
+| `max` | number (default 100); a per-column `max` overrides it |
+| `segments` | int ≥ 1 (default 8) — cells per column |
+| `thresholdLine`, `labels`, `box` | bool (default true / true / false) |
+
+Per-column `bind` is a KugisKiosk extension (the official `EvaLevelBars` takes
+static values only): the same rules as progress/meter — a `history.*` array
+collapses to its newest sample. Column `tone`: `amber`/`grey` tint that column,
+`red` forces the bad (red) look, omitted → mint, or red when below `threshold`.
+
 Install the web engine (one-time):
 
 ```sh
 sudo apk add webkit2gtk-6.0 font-barlow font-share-tech-mono-nerd
 ```
 
-`web/css/` holds the EVA-UI stylesheets (`evangelion.css`,
-`evangelion-themes.css`, `evangelion-meter.css`, `evangelion-sync.css`)
-pulled from the registry; re-extract them if the kit is updated.
+`web/css/` holds the EVA-UI stylesheets pulled from the registry: the linked
+core (`evangelion.css`, `evangelion-themes.css`, `evangelion-meter.css`,
+`evangelion-sync.css`) plus extracts staged for upcoming components
+(`evangelion-charts.css`, `evangelion-area-chart.css`,
+`evangelion-waveform.css`); re-extract them if the kit is updated.
 
 ### Layout blocks
 
