@@ -1,7 +1,7 @@
 {
-  "generated": "2026-12-12T19:27:43+00:00",
+  "generated": "2026-12-12T22:54:14+00:00",
   "source": "https://www.ff.bio/r/eva-<slug>.json",
-  "count": 42,
+  "count": 43,
   "components": {
     "accordion": {
       "name": "eva-accordion",
@@ -537,6 +537,18 @@
       "type": "registry:block",
       "category": "display",
       "description": "Episode title, monolith, and vote cards. Styled markup on @ui-sdk/react primitives; the styles come with eva-ui. Copy the markup from the docs page.",
+      "propsSource": "@ui-sdk/react (npm pkg; thin manifest)",
+      "interfaces": [],
+      "props": [],
+      "enums": {},
+      "classes": []
+    },
+    "chart-styles": {
+      "name": "eva-chart-styles",
+      "title": "Chart styles",
+      "type": "registry:lib",
+      "category": "unknown",
+      "description": "Shared styles for EvaBarChart and EvaLineChart.",
       "propsSource": "@ui-sdk/react (npm pkg; thin manifest)",
       "interfaces": [],
       "props": [],
