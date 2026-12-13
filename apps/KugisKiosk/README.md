@@ -167,6 +167,8 @@ web_layout:
         - {component: bar-chart, props: {title: TOK/S, series: [{path: history.tok_s, label: TOK/S}], points: 12, highlight: [11], warn: 30, alert: 38, height: 130, status: [{label: NOW, bind: hardware.tok_s}]}}
         # line chart with a red limit line and an alarm box
         - {component: line-chart, props: {title: GPU TRACE, titleJp: スコープ, series: [{path: history.gpu_util, label: GPU}], limit: 90, alarm: [OVERLOAD], height: 130, legend: true}}
+        # sync scope: feed traces over the static reference, alarm plate over the limit
+        - {component: scope, props: {series: [{path: history.gpu_util}, {path: hardware.tok_s}], limit: 50, caption: GPU TRACE, alarm: OVER LIMIT, height: 200}}
 ```
 
 | Item key | Meaning |
@@ -191,8 +193,8 @@ validates the structure, it never evaluates `bind`/`tone_if`:
 #### Catalog
 
 Ships so far: `progress` + `meter` (Phase 0), `level-bars`, the chart family
-`area-chart` / `bar-chart` / `line-chart` and `waveform` (Phase 1); tiles and
-the rest land in later phases.
+`area-chart` / `bar-chart` / `line-chart`, `waveform` and `scope` (Phase 1);
+tiles and the rest land in later phases.
 
 **`progress`** — a linear gauge (`EvaProgress`):
 
@@ -325,6 +327,28 @@ fallback palettes are reconstructed from the component CSS tokens (plan rev.5):
 original = amber ribbon on near-black, modern/mono variants follow the theme
 palettes. `colors` prop values are folded into the CSS variables before paint.
 Animation respects `prefers-reduced-motion` and stops for detached cards.
+
+**`scope`** — an EVA sync-block part (`EvaScope`): feed traces drawn over the
+static 4-cycle reference sine, with the official grid, phase scale and alarm
+plate (SVG, `viewBox 480×266`):
+
+| Prop | Values |
+| --- | --- |
+| `series` | **required** list (1–8) of `{path, key?, label?, tone?}` — same series model as the charts; each trace is normalized to [-1, 1] against its own min/max (shape comparison, not absolute values), `null` samples hold the previous value |
+| `limit` | number — a trace whose newest sample ≥ `limit` turns red (`data-state="out"`) and raises the alarm plate |
+| `caption`, `captionJp` | text (defaults `REFERENCE SCOPE` / `基準波形`); `false` hides |
+| `unit` | text (default `REF PHASE °`); `false` hides |
+| `alarm`, `alarmJp` | text (defaults `OUT OF PHASE` / `位相逸脱`); `false` hides |
+| `showReference`, `showGrid`, `showScale` | bool (all default true; snake/lower-case spellings accepted) |
+| `ariaLabel` | text (any of `ariaLabel`/`aria_label`/`arialabel`) |
+| `height` | 40–1200 px |
+
+The official component reads a sync-phase model (`SyncSourceProps`) that is not
+part of the registry, so the kiosk feeds the traces from `series[].path` and
+drives the alarm with `limit` — states reduce to *lock* / *out* (there is no
+drift state without a phase model). The alarm plate blinks per the official CSS
+animation; `prefers-reduced-motion` is respected by the kit's own stylesheet.
+Styling comes from the already-linked `evangelion-sync.css` — no new CSS file.
 
 If the stacked content exceeds the viewport, flexible sections (the `graphs`
 canvas) shrink first — chart cards keep their configured height, so balance the

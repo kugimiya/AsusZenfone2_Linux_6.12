@@ -1013,6 +1013,63 @@ def _norm_waveform_props(p):
     return out
 
 
+def _norm_scope_props(p):
+    """EvaScope props.
+
+    The official scope draws sync-model channels (phase/offset/loss) against a
+    reference; the sync model is not part of the registry, so the kiosk feeds
+    the traces from `series[].path` (same extension as the charts) and drives
+    the alarm plate with `limit` (latest sample at/above it → data-state="out").
+    `series` is required. `caption`/`alarm`/`unit` accept `false` to hide the
+    element (YAML cannot express the official null-vs-undefined distinction).
+    """
+    if not isinstance(p, dict):
+        return None
+    out = {}
+    series = _norm_chart_series(p.get("series"))
+    if series is None:
+        return None
+    out["series"] = series
+    for key in ("caption", "alarm", "unit"):
+        if key in p:
+            if p[key] is False:
+                out[key] = False
+            else:
+                v = _norm_text(p[key])
+                if v:
+                    out[key] = v
+    for key in ("captionJp", "caption_jp", "captionjp"):
+        v = _norm_text(p.get(key))
+        if v:
+            out["captionJp"] = v
+            break
+    for key in ("alarmJp", "alarm_jp", "alarmjp"):
+        v = _norm_text(p.get(key))
+        if v:
+            out["alarmJp"] = v
+            break
+    for key in ("showReference", "show_reference", "showreference"):
+        if key in p:
+            out["showReference"] = bool(p[key])
+            break
+    for key in ("showGrid", "show_grid", "showgrid"):
+        if key in p:
+            out["showGrid"] = bool(p[key])
+            break
+    for key in ("showScale", "show_scale", "showscale"):
+        if key in p:
+            out["showScale"] = bool(p[key])
+            break
+    if is_number(p.get("limit")):
+        out["limit"] = float(p["limit"])
+    aria = _norm_text(p.get("ariaLabel")) or _norm_text(p.get("aria_label")) or _norm_text(p.get("arialabel"))
+    if aria:
+        out["ariaLabel"] = aria
+    if is_number(p.get("height")):
+        out["height"] = max(40.0, min(1200.0, float(p["height"])))
+    return out
+
+
 _COMPONENT_VALIDATORS = {
     "progress": _norm_progress_props,
     "meter": _norm_meter_props,
@@ -1021,7 +1078,8 @@ _COMPONENT_VALIDATORS = {
     "bar-chart": _norm_bar_chart_props,
     "line-chart": _norm_line_chart_props,
     "waveform": _norm_waveform_props,
-    # Phase 1/2 add: stat-tile, badge, scope, … (one validator per slug;
+    "scope": _norm_scope_props,
+    # Phase 1/2 add: stat-tile, badge, phase-plot, … (one validator per slug;
     # see registry index).
 }
 

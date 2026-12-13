@@ -1045,6 +1045,74 @@ function wfRefreshChrome(root, spec) {
   });
 }
 
+// --- EVA-UI scope: official geometry, feed-driven traces ----------------------
+// EvaScope is a sync-block part (SyncSourceProps); the sync model is not in
+// the registry, so the kiosk feeds the traces from `series[].path` (the same
+// extension as the charts) and drives the alarm plate with `limit`. The DOM,
+// viewBox 480x266, grid, static 4-cycle reference, phase scale and alarm plate
+// follow the official TSX 1:1; states reduce to lock/out (no drift in a feed).
+
+const SCOPE_W = 480, SCOPE_H = 266, SCOPE_SY0 = 30, SCOPE_SY1 = 226;
+const SCOPE_MID = (SCOPE_SY0 + SCOPE_SY1) / 2;               // 128
+const SCOPE_HALF = ((SCOPE_SY1 - SCOPE_SY0) / 2) * 0.74;     // 72.52
+const SCOPE_NUM_Y = 248;
+const scopeTickLabel = (n) => (n === 0 ? "0" : `${n}°`);
+
+// the reference never moves: 4 sine cycles across the screen (official REF_PATH)
+const scopeRefPath = (() => {
+  let d = "";
+  for (let j = 0; j < 240; j++) {
+    const x = (j / 239) * SCOPE_W;
+    const ph = -4 * Math.PI + (j / 239) * 8 * Math.PI;
+    d += `${j ? "L" : "M"}${x.toFixed(1)} ${(SCOPE_MID - Math.sin(ph) * SCOPE_HALF).toFixed(1)}`;
+  }
+  return d;
+})();
+
+// one feed array -> official trace path: sample-and-hold for nulls, then
+// normalize to [-1, 1] against the series' own min/max (shape comparison)
+function scopeTraceD(arr) {
+  const n = arr ? arr.length : 0;
+  if (!n) return "";
+  const vals = new Array(n);
+  let last = null;
+  for (let i = 0; i < n; i++) {
+    const v = arr[i];
+    if (v != null && Number.isFinite(Number(v))) last = Number(v);
+    vals[i] = last;
+  }
+  let first = null;
+  for (let i = 0; i < n; i++) { if (vals[i] != null) { first = vals[i]; break; } }
+  if (first == null) return `M0 ${SCOPE_MID}L${SCOPE_W} ${SCOPE_MID}`;  // all null: flat
+  for (let i = 0; i < n; i++) if (vals[i] == null) vals[i] = first;
+  let lo = Infinity, hi = -Infinity;
+  for (const v of vals) { if (v < lo) lo = v; if (v > hi) hi = v; }
+  const span = hi - lo;
+  const yOf = (v) => {
+    const u = span > 1e-9 ? ((v - lo) / span) * 2 - 1 : 0;
+    return SCOPE_MID - Math.max(-1.25, Math.min(1.25, u)) * SCOPE_HALF;
+  };
+  if (n === 1) {  // single sample: a short dash in the middle
+    const y = yOf(vals[0]).toFixed(1);
+    return `M${(SCOPE_W / 2 - 1).toFixed(1)} ${y}L${(SCOPE_W / 2 + 1).toFixed(1)} ${y}`;
+  }
+  let d = "";
+  for (let i = 0; i < n; i++) {
+    const x = (i / (n - 1)) * SCOPE_W;
+    d += `${i ? "L" : "M"}${x.toFixed(1)} ${yOf(vals[i]).toFixed(1)}`;
+  }
+  return d;
+}
+
+function scopeLatest(arr) {
+  if (!arr) return null;
+  for (let i = arr.length - 1; i >= 0; i--) {
+    const v = arr[i];
+    if (v != null && Number.isFinite(Number(v))) return Number(v);
+  }
+  return null;
+}
+
 const COMPONENTS = {
   progress: {
     build(spec) {
@@ -1667,6 +1735,116 @@ const COMPONENTS = {
       if (alert) root.setAttribute("data-alert", ""); else root.removeAttribute("data-alert");
       wfRefreshChrome(root, spec);
       wfKick();
+    },
+  },
+
+  scope: {
+    build(spec) {
+      const p = spec.props || {};
+      const caption = p.caption === false ? null : (p.caption != null ? p.caption : "REFERENCE SCOPE");
+      const captionJp = p.captionJp != null ? p.captionJp : "基準波形";
+      const unit = p.unit === false ? null : (p.unit != null ? p.unit : "REF PHASE °");
+      const alarm = p.alarm === false ? null : (p.alarm != null ? p.alarm : "OUT OF PHASE");
+      const alarmJp = p.alarmJp != null ? p.alarmJp : "位相逸脱";
+      const showRef = p.showReference !== false;
+      const showGrid = p.showGrid !== false;
+      const showScale = p.showScale !== false;
+      const nCh = (p.series || []).length;
+      const svg = svgEl("svg", {
+        viewBox: `0 0 ${SCOPE_W} ${SCOPE_H}`,
+        role: "img",
+        "aria-label": p.ariaLabel || `${caption || "Reference scope"}: ${nCh} channels against a reference`,
+        "data-bloom": "",
+        "data-state": "lock",
+      }, "eu-sync-svg eu-sync-part eu-sync-scope");
+      if (p.height != null) svg.style.height = p.height + "px";
+      if (caption != null) {
+        const t = svgEl("text", { x: 0, y: 12 }, "eu-sync-cap");
+        t.textContent = caption;
+        if (captionJp) {
+          const jp = svgEl("tspan", {}, "eu-sync-cap-jp");
+          jp.textContent = " " + captionJp;
+          t.appendChild(jp);
+        }
+        svg.appendChild(t);
+      }
+      svg.appendChild(svgEl("rect", { x: 0, y: SCOPE_SY0, width: SCOPE_W, height: SCOPE_SY1 - SCOPE_SY0 }, "eu-sync-scope-bg"));
+      if (showGrid) {
+        for (let i = 0; i < 9; i++) {
+          const x = (i * SCOPE_W) / 8;
+          const ln = svgEl("line", { x1: x, x2: x, y1: SCOPE_SY0, y2: SCOPE_SY1 }, "eu-sync-grid");
+          if (i === 4) ln.setAttribute("data-zero", "");
+          svg.appendChild(ln);
+        }
+        for (let i = 0; i < 5; i++) {
+          const y = SCOPE_SY0 + (i * (SCOPE_SY1 - SCOPE_SY0)) / 4;
+          const ln = svgEl("line", { x1: 0, x2: SCOPE_W, y1: y, y2: y }, "eu-sync-grid");
+          if (i === 2) ln.setAttribute("data-zero", "");
+          svg.appendChild(ln);
+        }
+      }
+      if (showRef) svg.appendChild(svgEl("path", { d: scopeRefPath }, "eu-sync-ref"));
+      const inst = { spec, root: svg, traces: [] };
+      // traces live between the reference and the frame (official order)
+      const frame = svgEl("rect", { x: 0, y: SCOPE_SY0, width: SCOPE_W, height: SCOPE_SY1 - SCOPE_SY0 }, "eu-sync-scope-frame");
+      svg.appendChild(frame);
+      inst.frame = frame;
+      if (showScale) {
+        for (let i = 0; i < 9; i += 2) {
+          const x = (i * SCOPE_W) / 8;
+          const anchor = i === 0 ? "start" : i === 8 ? "end" : "middle";
+          const t = svgText(x, SCOPE_NUM_Y, scopeTickLabel((i - 4) * 90), "eu-sync-num", anchor);
+          if (i === 4) t.setAttribute("data-zero", "");
+          svg.appendChild(t);
+        }
+      }
+      if (unit != null) svg.appendChild(svgText(SCOPE_W, 12, unit, "eu-sync-unit", "end"));
+      if (alarm != null) {
+        const g = svgEl("g", { transform: "translate(12 42)" }, "eu-sync-alarm");
+        g.appendChild(svgEl("rect", { width: 182, height: 50 }));
+        const t = svgEl("text", { x: 10, y: 22 });
+        t.textContent = alarm;
+        g.appendChild(t);
+        if (alarmJp) {
+          const jt = svgEl("text", { x: 10, y: 42 }, "eu-sync-alarm-jp");
+          jt.textContent = alarmJp;
+          g.appendChild(jt);
+        }
+        svg.appendChild(g);
+      }
+      svg._scope = inst;
+      return svg;
+    },
+    update(root, spec) {
+      const inst = root._scope;
+      if (!inst) return;
+      inst.spec = spec;
+      const p = spec.props || {};
+      const series = p.series || [];
+      // series count can change on hot-reload without a full rebuild
+      if (inst.traces.length !== series.length) {
+        for (const t of inst.traces) t.parentNode && t.parentNode.removeChild(t);
+        inst.traces = series.map((s, k) => {
+          const tr = svgEl("path", { "data-sync-scope": "", "data-ch": k, "data-state": "lock" }, "eu-sync-trace");
+          root.insertBefore(tr, inst.frame);
+          return tr;
+        });
+      }
+      let anyOut = false;
+      series.forEach((s, k) => {
+        const arr = metricArray(s.path);
+        const trace = inst.traces[k];
+        if (!trace) return;
+        trace.setAttribute("d", scopeTraceD(arr));
+        let st = "lock";
+        if (p.limit != null) {
+          const latest = scopeLatest(arr);
+          if (latest != null && latest >= p.limit) st = "out";
+        }
+        trace.setAttribute("data-state", st);
+        if (st === "out") anyOut = true;
+      });
+      root.setAttribute("data-state", anyOut ? "out" : "lock");
     },
   },
 };
