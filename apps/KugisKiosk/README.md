@@ -171,6 +171,8 @@ web_layout:
         - {component: scope, props: {series: [{path: history.gpu_util}, {path: hardware.tok_s}], limit: 50, caption: GPU TRACE, alarm: OVER LIMIT, height: 200}}
         # phase convergence: one fan row per channel over a signed ±range scale
         - {component: phase-plot, props: {series: [{path: history.cpu}, {path: history.tok_s}], threshold: 30, range: 180, caption: CHANNEL FAN, height: 220}}
+        # offset history: one strip per channel over the limit band, stepped state tags
+        - {component: offset-strips, props: {series: [{path: history.cpu, label: CPU}, {path: history.tok_s, label: TOK}], threshold: 30, history: 60, caption: OFFSET HISTORY, height: 220}}
 ```
 
 | Item key | Meaning |
@@ -195,8 +197,8 @@ validates the structure, it never evaluates `bind`/`tone_if`:
 #### Catalog
 
 Ships so far: `progress` + `meter` (Phase 0), `level-bars`, the chart family
-`area-chart` / `bar-chart` / `line-chart`, `waveform`, `scope` and `phase-plot`
-(Phase 1); tiles and the rest land in later phases.
+`area-chart` / `bar-chart` / `line-chart`, `waveform`, `scope`, `phase-plot`
+and `offset-strips` (Phase 1); tiles and the rest land in later phases.
 
 **`progress`** — a linear gauge (`EvaProgress`):
 
@@ -371,6 +373,31 @@ Like the scope, the official component reads the sync-phase model that is not
 part of the registry, so states reduce to *lock* / *out* (no drift without a
 phase model); the row count, range and labels rebuild live on hot-reload.
 Styling comes from the already-linked `evangelion-sync.css`.
+
+**`offset-strips`** — offset history (`EvaOffsetStrips`, SVG `viewBox 1000×…`):
+one history strip per channel over the limit band — in-band and out-of-band
+ink split by clip paths, the current value, and a stepped state tag that turns
+red over the limit. Like the other sync parts, the official component reads
+the sync model that is not part of the registry, so the kiosk feeds each strip
+from `series[].path`:
+
+| Prop | Values |
+| --- | --- |
+| `series` | **required** list (1–8) of `{path, key?, label?, tone?}` — each strip is fed from its `path`; the newest sample is the current offset (degrees) |
+| `range` | number > 0 (default 180) — the signed scale the strip is clamped to |
+| `threshold` | number > 0 (default 30) — the limit band; a row reads **out** when `|offset| ≥ threshold` (red history + red tag + red value) |
+| `history` | number > 0 (default 60) — the seconds window the strip represents; drives the time axis and the default unit text |
+| `caption`, `captionJp` | text (defaults `OFFSET HISTORY` / `位相偏差履歴`); `false` hides |
+| `unit` | text (default `±{range}° · LAST {history} s`); `false` hides |
+| `showLabels`, `showValues`, `showTags`, `showTimeAxis` | bool (all default true; snake/lower-case accepted) |
+| `tags` | per-state wording map `{lock?, drift?, out?}` → `{label, jp?}`; defaults `LOCK 同期` / `DRIFT 偏差` / `OUT OF PHASE 位相逸脱` |
+| `ariaLabel` | text (any of `ariaLabel`/`aria_label`/`arialabel`) |
+| `height` | 40–1200 px |
+
+The official compact (<560 px) re-layout is a phone adaptation and is not
+reproduced — the kiosk always draws the 1000-unit scale. Rows, clips and the
+time axis rebuild live on hot-reload. Styling comes from the already-linked
+`evangelion-sync.css`.
 
 If the stacked content exceeds the viewport, flexible sections (the `graphs`
 canvas) shrink first — chart cards keep their configured height, so balance the

@@ -45,6 +45,19 @@
 > состояния сведены к lock/out. Пересборка рядов/тиков/полосы live при
 > hot-reload (число рядов, `range`, `showLabels`, `threshold`). CSS — уже
 > подключённый `evangelion-sync.css`; 134 юнит-теста PASSED (40 Py + 94 JS).
+> rev.9 — 2026-12-13: **Offset Strips** реализован и проверен на устройстве:
+> SVG-дескриптор `EvaOffsetStrips` (viewBox 1000×… — по одной ленте истории на
+> канал поверх limit-полосы; in-band/out-of-band чернила разделены clip-путями,
+> текущее значение, ступенчатый state-тег, краснеющий поверх порога; часовая
+> ось под последней лентой). Sync-модель вне реестра → каждая лента кормится
+> из `series[].path` (последний сэмпл = текущий offset в градусах), состояние
+> ряда *out* при `|offset| ≥ threshold` (красная кривая + тег + значение);
+> состояния сведены к lock/out. Компакт-раскладка official (<560 px) —
+> телефонная адаптация, не воспроизводится (киоск всегда рисует 1000-unit
+> шкалу). Пропсы `tags` (словарь формулировок на состояние), `history` (окно в
+> секундах → ось + дефолтный unit), `showLabels/showValues/showTags/
+> showTimeAxis`. Ленты/клипы/ось пересобираются live при hot-reload. CSS —
+> уже подключённый `evangelion-sync.css`; 154 юнит-теста PASSED (56 Py + 98 JS).
 > Цель: подключить **все 42 компонента** библиотеки
 > 弐拾六EVA-UI (<https://www.ff.bio/ui/evangelion>) в web-режим KugisKiosk
 > с поддержкой **всех их пропсов**, настраиваемых из YAML (`web_layout:`).
@@ -141,7 +154,7 @@ input, O = overlay/triggered); **data-bind** — нужно ли привязы�
 | 24 | Level Bars / 水位柱 | `level-bars` | P | да | — |
 | 33 | Phase Plot / 位相収束 | `phase-plot` | P | да (XY) | ✅ rev.8 |
 | 34 | Scope / 基準波形 | `scope` | P | да | ✅ rev.7 |
-| 35 | Offset Strips / 偏差履歴 | `offset-strips` | P | да | — |
+| 35 | Offset Strips / 偏差履歴 | `offset-strips` | P | да | ✅ rev.9 |
 | 36 | System Map / 系統図 | `system-map` | P | да (узлы) | — |
 | 38 | Table / 戦術一覧 | `table` | P | да (строки) | — |
 | 42 | Topographic Map / 地形図 | `topo-map` | P | да | — |
@@ -326,7 +339,8 @@ CSS EVA-UI. Registry-TSX служит **спецификацией** DOM-стр�
   `segments`/`labels`/`box`; проверен на устройстве), **Scope ✅** (rev.7 —
   feed-трейсы поверх референса, `limit` → alarm-плита), **Phase Plot ✅**
   (rev.8 — веер-ряды из фида, `threshold`/`range`, live-пересборка),
-  Offset Strips, System Map, Table, Topographic Map.
+  **Offset Strips ✅** (rev.9 — ленты истории из фида, clip-разделение
+  in/out, state-теги, часовая ось), System Map, Table, Topographic Map.
   (Progress и Meter ✅ уже реализованы в Phase 0 как пилоты фундамента.)
 - Приоритет внутри фазы — по запросу пользователя (сначала самые информативные).
 
@@ -433,11 +447,12 @@ stat-tile:
 5. ✅ README: раздел «EVA-UI components» + матрицы пропсов progress/meter.
 
 > Phase 0 закрыта; в Phase 1 закрыты **Level Bars** (rev.4), **Charts**
-> (rev.5), **Waveform** (rev.6), **Scope** (rev.7) и **Phase Plot** (rev.8).
+> (rev.5), **Waveform** (rev.6), **Scope** (rev.7), **Phase Plot** (rev.8)
+> и **Offset Strips** (rev.9).
 > Следующие шаги Phase 1 — по образцу существующих компонентов
 > (`_norm_<slug>_props` + пара `build`/`update` (+`resolve`) в `COMPONENTS`,
 > CSS через `<link>`, юнит-тесты слайс+шим, деплой/верификация/коммит):
-> Offset Strips → Countdown → Hex Field/Connectors →
+> Countdown → Hex Field/Connectors →
 > Display-группа (stat-tile, badge, card, table, alert, status-plate) →
 > Phase 2 (inputs + accordion/collapsible). SPEK-TSX лежат в `/tmp/eva-specs/`
 > (извлечены из `web/registry/*.json`, `files[].content`).

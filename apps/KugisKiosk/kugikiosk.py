@@ -1126,6 +1126,84 @@ def _norm_phase_plot_props(p):
     return out
 
 
+def _norm_offset_strips_props(p):
+    """EvaOffsetStrips props.
+
+    The official offset strips draw one history strip per sync channel over
+    the limit band (the sync model is not part of the registry), so the kiosk
+    feeds each strip from `series[].path`: the newest sample is the current
+    offset in degrees. A row reads *out* when the offset passes `threshold`
+    (default 30); states reduce to lock/out (no drift without a phase model).
+    `history` is the seconds window the strips represent (default 60, drives
+    the time axis and the default unit text). `series` is required.
+    `caption`/`unit` accept `false` to hide; `tags` overrides the per-state
+    wording ({lock, drift, out} → {label, jp?}).
+    """
+    if not isinstance(p, dict):
+        return None
+    out = {}
+    series = _norm_chart_series(p.get("series"))
+    if series is None:
+        return None
+    out["series"] = series
+    for key in ("caption", "unit"):
+        if key in p:
+            if p[key] is False:
+                out[key] = False
+            else:
+                v = _norm_text(p[key])
+                if v:
+                    out[key] = v
+    for key in ("captionJp", "caption_jp", "captionjp"):
+        v = _norm_text(p.get(key))
+        if v:
+            out["captionJp"] = v
+            break
+    for key in ("showLabels", "show_labels", "showlabels"):
+        if key in p:
+            out["showLabels"] = bool(p[key])
+            break
+    for key in ("showValues", "show_values", "showvalues"):
+        if key in p:
+            out["showValues"] = bool(p[key])
+            break
+    for key in ("showTags", "show_tags", "showtags"):
+        if key in p:
+            out["showTags"] = bool(p[key])
+            break
+    for key in ("showTimeAxis", "show_time_axis", "showtimeaxis"):
+        if key in p:
+            out["showTimeAxis"] = bool(p[key])
+            break
+    tags = p.get("tags")
+    if isinstance(tags, dict):
+        norm = {}
+        for st in ("lock", "drift", "out"):
+            v = tags.get(st)
+            if isinstance(v, dict):
+                label = _norm_text(v.get("label"))
+                if label:
+                    e = {"label": label}
+                    jp = _norm_text(v.get("jp"))
+                    if jp:
+                        e["jp"] = jp
+                    norm[st] = e
+        if norm:
+            out["tags"] = norm
+    if is_number(p.get("range")) and float(p["range"]) > 0:
+        out["range"] = float(p["range"])
+    if is_number(p.get("threshold")) and float(p["threshold"]) > 0:
+        out["threshold"] = float(p["threshold"])
+    if is_number(p.get("history")) and float(p["history"]) > 0:
+        out["history"] = max(1, min(3600, int(float(p["history"]))))
+    aria = _norm_text(p.get("ariaLabel")) or _norm_text(p.get("aria_label")) or _norm_text(p.get("arialabel"))
+    if aria:
+        out["ariaLabel"] = aria
+    if is_number(p.get("height")):
+        out["height"] = max(40.0, min(1200.0, float(p["height"])))
+    return out
+
+
 _COMPONENT_VALIDATORS = {
     "progress": _norm_progress_props,
     "meter": _norm_meter_props,
@@ -1136,8 +1214,9 @@ _COMPONENT_VALIDATORS = {
     "waveform": _norm_waveform_props,
     "scope": _norm_scope_props,
     "phase-plot": _norm_phase_plot_props,
-    # Phase 1/2 add: stat-tile, badge, offset-strips, … (one validator per
-    # slug; see registry index).
+    "offset-strips": _norm_offset_strips_props,
+    # Phase 1/2 add: stat-tile, badge, … (one validator per slug; see
+    # registry index).
 }
 
 

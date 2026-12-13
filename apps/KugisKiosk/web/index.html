@@ -1195,6 +1195,138 @@ function phaseBuildTicks(inst, range) {
   inst.range = range;
 }
 
+// --- offset-strips: offset history strips (EvaOffsetStrips) -------------------
+// wide layout only — the official compact (<560 px) re-layout is a phone
+// adaptation and is not reproduced; the kiosk always draws the 1000-unit scale
+const OS_STRIP0 = 24;
+const OS_ROW = 46;
+const OS_SH = 36;
+const OS_W = 1000;
+const OS_LABEL_W = 98;
+const OS_VAL_W = 76;
+const OS_TAG_W = 174;
+const OS_TAG_GAP = 14;
+const OS_DEF_TAGS = {
+  lock: { label: "LOCK", jp: "同期" },
+  drift: { label: "DRIFT", jp: "偏差" },
+  out: { label: "OUT OF PHASE", jp: "位相逸脱" },
+};
+
+// x-extents of the strip drawing for the current show* flags
+function osLayout(showLabels, showValues, showTags) {
+  const tagX = showTags ? OS_W - OS_TAG_W : OS_W;
+  const valX = showTags ? tagX - OS_TAG_GAP : OS_W;
+  const TX0 = showLabels ? OS_LABEL_W : 0;
+  const TX1 = showValues ? valX - OS_VAL_W : tagX - (showTags ? OS_TAG_GAP : 0);
+  return { TX0, TX1, valX, tagX };
+}
+
+// time-axis ticks; step follows the official window-length rule
+function osTicks(history) {
+  const step = history <= 6 ? 1 : history <= 15 ? 3 : 5;
+  const out = [];
+  for (let s = 0; s <= history + 1e-9; s += step) out.push(s);
+  return out;
+}
+
+// one strip's history path; jumps over 180° break the line (official)
+function osHistD(arr, TX0, TX1, yc, range) {
+  const N = arr.length;
+  const half = OS_SH / 2;
+  const yOf = (v) => (yc - (Math.max(-range, Math.min(range, v)) / range) * half).toFixed(1);
+  if (N === 0) return `M${TX0} ${yc}H${TX1}`;
+  if (N === 1) return `M${TX0} ${yOf(arr[0])}H${TX1}`;
+  let d = "";
+  let prev = 0;
+  for (let j = 0; j < N; j++) {
+    const v = arr[j];
+    const x = (TX0 + (j / (N - 1)) * (TX1 - TX0)).toFixed(1);
+    d += `${j === 0 || Math.abs(v - prev) > 180 ? "M" : "L"}${x} ${yOf(v)}`;
+    prev = v;
+  }
+  return d;
+}
+
+// rebuild the clip defs + all strip rows; called on any layout change
+function osBuildRows(inst, series, showLabels, showValues, showTags, range, threshold) {
+  while (inst.defs.firstChild) inst.defs.removeChild(inst.defs.firstChild);
+  for (const r of inst.rows) r.g.parentNode && r.g.parentNode.removeChild(r.g);
+  inst.rows = [];
+  const L = osLayout(showLabels, showValues, showTags);
+  const half = (Math.min(threshold, range) / range) * (OS_SH / 2);
+  const n = series.length;
+  for (let k = 0; k < n; k++) {
+    const strip = OS_STRIP0 + k * OS_ROW;
+    const bandTop = strip + OS_SH / 2 - half;
+    const bandBot = strip + OS_SH / 2 + half;
+    const cpIn = svgEl("clipPath", { id: `${inst.uid}-in-${k}` });
+    cpIn.appendChild(svgEl("rect", { x: L.TX0, y: bandTop, width: L.TX1 - L.TX0, height: bandBot - bandTop }));
+    inst.defs.appendChild(cpIn);
+    const cpOut = svgEl("clipPath", { id: `${inst.uid}-out-${k}` });
+    cpOut.appendChild(svgEl("path", { d: `M${L.TX0} ${strip - 2}H${L.TX1}V${bandTop}H${L.TX0}Z M${L.TX0} ${bandBot}H${L.TX1}V${strip + OS_SH + 2}H${L.TX0}Z` }));
+    inst.defs.appendChild(cpOut);
+  }
+  for (let k = 0; k < n; k++) {
+    const s = series[k] || {};
+    const strip = OS_STRIP0 + k * OS_ROW;
+    const bandTop = strip + OS_SH / 2 - half;
+    const bandBot = strip + OS_SH / 2 + half;
+    const g = svgEl("g", { "data-state": "lock" }, "eu-sync-row");
+    const r = { g, strip, bandTop, bandBot };
+    if (showLabels) {
+      r.lbl = svgText(0, strip + OS_SH / 2 + 4, s.label || s.key || "", "eu-sync-lbl", "start");
+      g.appendChild(r.lbl);
+    }
+    g.appendChild(svgEl("rect", { x: L.TX0, y: strip, width: L.TX1 - L.TX0, height: OS_SH }, "eu-sync-strip"));
+    g.appendChild(svgEl("rect", { x: L.TX0, y: bandTop, width: L.TX1 - L.TX0, height: bandBot - bandTop }, "eu-sync-band"));
+    g.appendChild(svgEl("line", { x1: L.TX0, x2: L.TX1, y1: strip + OS_SH / 2, y2: strip + OS_SH / 2 }, "eu-sync-zero"));
+    g.appendChild(svgEl("line", { x1: L.TX0, x2: L.TX1, y1: bandTop, y2: bandTop }, "eu-sync-edge"));
+    g.appendChild(svgEl("line", { x1: L.TX0, x2: L.TX1, y1: bandBot, y2: bandBot }, "eu-sync-edge"));
+    r.histIn = svgEl("path", { "data-sync-hist-in": "", clipPath: `url(#${inst.uid}-in-${k})` }, "eu-sync-hist");
+    g.appendChild(r.histIn);
+    r.histOut = svgEl("path", { "data-out": "", "data-sync-hist-out": "", clipPath: `url(#${inst.uid}-out-${k})` }, "eu-sync-hist");
+    g.appendChild(r.histOut);
+    g.appendChild(svgEl("line", { x1: L.TX1, x2: L.TX1, y1: strip - 2, y2: strip + OS_SH + 2 }, "eu-sync-now"));
+    if (showValues) {
+      r.val = svgText(L.valX, strip + OS_SH / 2 + 5, "", "eu-sync-val", "end");
+      g.appendChild(r.val);
+    }
+    if (showTags) {
+      const tg = svgEl("g", { "data-bloom-skip": "" }, "eu-sync-tag");
+      tg.appendChild(svgEl("rect", { x: L.tagX, y: strip + 1, width: OS_W - L.tagX - 1, height: OS_SH - 2 }));
+      r.tagText = svgEl("text", { x: L.tagX + 10, y: strip + OS_SH / 2 + 4 });
+      tg.appendChild(r.tagText);
+      g.appendChild(tg);
+      r.tag = tg;
+    }
+    inst.root.insertBefore(g, inst.axisAnchor || null);
+    inst.rows.push(r);
+  }
+  inst.rowsKey = `${n}|${showLabels}|${showValues}|${showTags}|${range}|${threshold}`;
+}
+
+// rebuild the seconds axis under the last strip; called on window/visibility change
+function osBuildAxis(inst, n, history, show) {
+  for (const g of inst.axisGs) g.parentNode && g.parentNode.removeChild(g);
+  inst.axisGs = [];
+  inst.axisAnchor = inst.axisGs[0] || null;
+  if (!show) { inst.axisKey = ""; return; }
+  const L = osLayout(inst.showLabels, inst.showValues, inst.showTags);
+  const y = OS_STRIP0 + n * OS_ROW - 6;
+  for (const s of osTicks(history)) {
+    const x = (L.TX1 - (s / history) * (L.TX1 - L.TX0)).toFixed(1);
+    const g = svgEl("g", {});
+    g.appendChild(svgEl("line", { x1: x, x2: x, y1: y, y2: y + 5 }, "eu-sync-tick"));
+    const t = svgText(x, y + 18, s === 0 ? "NOW" : `−${s} s`, "eu-sync-num", s === 0 ? "end" : (x - L.TX0 < 12 ? "start" : "middle"));
+    if (s === 0) t.setAttribute("data-zero", "");
+    g.appendChild(t);
+    inst.root.appendChild(g);
+    inst.axisGs.push(g);
+  }
+  inst.axisAnchor = inst.axisGs[0] || null;
+  inst.axisKey = `${n}|${show}|${history}`;
+}
+
 const COMPONENTS = {
   progress: {
     build(spec) {
@@ -2007,6 +2139,108 @@ const COMPONENTS = {
         r.end.setAttribute("x", (x - 3.5).toFixed(1));
         if (r.lbl) r.lbl.setAttribute("y", (y + 4).toFixed(1));
         const st = Math.abs(v) >= threshold ? "out" : "lock";
+        r.g.setAttribute("data-state", st);
+        if (st === "out") anyOut = true;
+      });
+      root.setAttribute("data-state", anyOut ? "out" : "lock");
+    },
+  },
+  "offset-strips": {
+    build(spec) {
+      const p = spec.props || {};
+      const caption = p.caption === false ? null : (p.caption != null ? p.caption : "OFFSET HISTORY");
+      const captionJp = p.captionJp != null ? p.captionJp : "位相偏差履歴";
+      const showLabels = p.showLabels !== false;
+      const showValues = p.showValues !== false;
+      const showTags = p.showTags !== false;
+      const showTimeAxis = p.showTimeAxis !== false;
+      const series = p.series || [];
+      const n = series.length;
+      const range = p.range != null && p.range > 0 ? p.range : 180;
+      const threshold = p.threshold != null && p.threshold > 0 ? p.threshold : 30;
+      const history = p.history != null && p.history > 0 ? Math.floor(p.history) : 60;
+      const unit = p.unit === false ? null : (p.unit != null ? p.unit : `±${range}° · LAST ${history} s`);
+      const height = OS_STRIP0 + n * OS_ROW + (showTimeAxis ? 26 : 0);
+      const svg = svgEl("svg", {
+        viewBox: `0 0 ${OS_W} ${height}`,
+        role: "img",
+        "aria-label": p.ariaLabel || `${caption || "Offset history"}: ${n} channels over the last ${history} seconds, limit ±${threshold} degrees`,
+        "data-bloom": "",
+        "data-state": "lock",
+      }, "eu-sync-svg eu-sync-part eu-sync-strips");
+      if (p.height != null) svg.style.height = p.height + "px";
+      const inst = {
+        spec, root: svg, uid: "os" + (++chartUidSeq),
+        defs: svgEl("defs", {}), rows: [], axisGs: [], axisAnchor: null, unitEl: null,
+        rowsKey: "", axisKey: "",
+        showLabels, showValues, showTags, showTimeAxis,
+        tags: Object.assign({}, OS_DEF_TAGS, p.tags || {}),
+      };
+      svg.appendChild(inst.defs);
+      if (caption != null) {
+        const t = svgEl("text", { x: 0, y: OS_STRIP0 - 12 }, "eu-sync-cap");
+        t.textContent = caption;
+        if (captionJp) {
+          const jp = svgEl("tspan", {}, "eu-sync-cap-jp");
+          jp.textContent = " " + captionJp;
+          t.appendChild(jp);
+        }
+        svg.appendChild(t);
+      }
+      osBuildRows(inst, series, showLabels, showValues, showTags, range, threshold);
+      if (showTimeAxis) osBuildAxis(inst, n, history, true);
+      if (unit != null) {
+        const L = osLayout(showLabels, showValues, showTags);
+        inst.unitEl = svgText(L.TX1, OS_STRIP0 - 12, unit, "eu-sync-unit", "end");
+        svg.appendChild(inst.unitEl);
+      }
+      svg._os = inst;
+      return svg;
+    },
+    update(root, spec) {
+      const inst = root._os;
+      if (!inst) return;
+      inst.spec = spec;
+      const p = spec.props || {};
+      const series = p.series || [];
+      const showLabels = p.showLabels !== false;
+      const showValues = p.showValues !== false;
+      const showTags = p.showTags !== false;
+      const showTimeAxis = p.showTimeAxis !== false;
+      const range = p.range != null && p.range > 0 ? p.range : 180;
+      const threshold = p.threshold != null && p.threshold > 0 ? p.threshold : 30;
+      const history = p.history != null && p.history > 0 ? Math.floor(p.history) : 60;
+      inst.showLabels = showLabels; inst.showValues = showValues; inst.showTags = showTags;
+      const rowsKey = `${series.length}|${showLabels}|${showValues}|${showTags}|${range}|${threshold}`;
+      if (rowsKey !== inst.rowsKey) osBuildRows(inst, series, showLabels, showValues, showTags, range, threshold);
+      const axisKey = `${series.length}|${showTimeAxis}|${history}`;
+      if (axisKey !== inst.axisKey) osBuildAxis(inst, series.length, history, showTimeAxis);
+      const L = osLayout(showLabels, showValues, showTags);
+      if (inst.unitEl) {
+        inst.unitEl.setAttribute("x", L.TX1);
+        if (p.unit == null) inst.unitEl.textContent = `±${range}° · LAST ${history} s`;
+      }
+      let anyOut = false;
+      inst.rows.forEach((r, k) => {
+        const s = series[k] || {};
+        const arr = metricArray(s.path);
+        const latest = scopeLatest(arr);
+        const yc = r.strip + OS_SH / 2;
+        const d = osHistD(arr, L.TX0, L.TX1, yc, range);
+        r.histIn.setAttribute("d", d);
+        r.histOut.setAttribute("d", d);
+        const st = latest != null && Math.abs(latest) >= threshold ? "out" : "lock";
+        if (r.val) r.val.textContent = latest == null ? "" : `${wfSigned(latest)}°`;
+        if (r.tag) {
+          const words = inst.tags[st] || OS_DEF_TAGS[st];
+          while (r.tagText.firstChild) r.tagText.removeChild(r.tagText.firstChild);
+          r.tagText.appendChild(document.createTextNode(words.label));
+          if (words.jp) {
+            const jp = svgEl("tspan", {}, "eu-sync-tag-jp");
+            jp.textContent = " " + words.jp;
+            r.tagText.appendChild(jp);
+          }
+        }
         r.g.setAttribute("data-state", st);
         if (st === "out") anyOut = true;
       });
