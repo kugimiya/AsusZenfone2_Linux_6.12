@@ -209,7 +209,8 @@ validates the structure, it never evaluates `bind`/`tone_if`:
 Ships so far: `progress` + `meter` (Phase 0), `level-bars`, the chart family
 `area-chart` / `bar-chart` / `line-chart`, `waveform`, `scope`, `phase-plot`,
 `offset-strips`, `countdown`, `hex-field`, `connectors`, `stat-tile` and
-`status-plate` (Phase 1); the input and overlay groups land in later phases.
+`status-plate` (Phase 1). The input and overlay groups are out of scope — the
+kiosk is passive (informational components only).
 
 **`progress`** — a linear gauge (`EvaProgress`):
 

@@ -107,27 +107,44 @@
 > `evangelion-sync.css` (новый `<link>` не нужен); 86 юнит-тестов PASSED
 > (34 Py + 52 JS), живая верификация кадра (mint-значение, orange label,
 > компактный red badge).
-> Цель: подключить **все 42 компонента** библиотеки
+> rev.14 — 2026-12-13: **интерактивные компоненты исключены из объёма** (решение
+> пользователя — оставить только информационные). Из плана выпилены все
+> интерактивные/триггерные сущности: **Inputs (9)** (button, checkbox, input,
+> radio, segmented-control, select, slider, switch, toggle-group),
+> **интерактивный Display** (accordion, collapsible), **Navigation** (tabs) и
+> **Overlay (8)** (alert-dialog, alert-flash, dialog, emergency-hex, emergency,
+> popover, toast, tooltip) — всего −20. План покрывает только **информационные
+> (пассивные)** сущности: Display (stat-tile ✅, status-plate ✅ + стабы
+> alert/badge/card/table) и Telemetry (графики/шкалы/карты) = 22. Реализовано 15
+> пассивных; остаток informational заблокирован (flow/system-map/topo-map —
+> React Flow/Three.js/графовая модель) либо пустые стабы реестра (spec нет).
+> Reverse-канал `kugi` (JS→Python) под inputs больше не нужен.
+> Цель: подключить **информационные (пассивные) компоненты** библиотеки
 > 弐拾六EVA-UI (<https://www.ff.bio/ui/evangelion>) в web-режим KugisKiosk
 > с поддержкой **всех их пропсов**, настраиваемых из YAML (`web_layout:`).
-> Приоритет: **информативные (пассивные) компоненты → затем интерактивные**.
-> вне объёма: переключатель тем, звук, Sync Block, WebGPU-постобработка.
+> Приоритет: только **информационные (пассивные)** компоненты (интерактивные
+> исключены — rev.14).
+> вне объёма: интерактивные компоненты (inputs/accordion/collapsible/tabs/
+> overlay), переключатель тем, звук, Sync Block, WebGPU-постобработка.
 
 ---
 
 ## 0. Резюме
 
-Сейчас в web-режиме покрыто **~4 из 42** целевых сущностей EVA-UI
-(`readouts` ≈ Stat Tile, `graphs` ≈ Line Chart на своём canvas, `checks`,
-`alerts`, плюс status-plate в шапке) — и то частично/кастомно.
-Официальный каталог содержит **43** сущности (5 категорий); в объёме — **42**
-(Sync Block исключён по решению пользователя).
+Сейчас в web-режиме реализовано **15 из 22** информационных (пассивных)
+сущностей EVA-UI (Phase 0–1: progress, meter, level-bars, area/bar/line-chart,
+waveform, scope, phase-plot, offset-strips, countdown, hex-field, connectors,
+stat-tile, status-plate). Официальный каталог содержит **43** сущности (5
+категорий); **в объёме — 22 информационных** (Sync Block + 20 интерактивных
+исключены, rev.14). Остальные 7 informational — пустые стабы реестра
+(alert/badge/card/table — spec нет) либо заблокированы (flow/system-map/topo-map:
+React Flow/Three.js/графовая модель).
 
 Задача разбита на фазы: сначала **фундамент** (реестр как спецификация +
 генерик-рендерер + валидация пропсов + DSL привязки данных), затем
-**информативные telemetry/display** компоненты (максимальная ценность для
-киоска), затем **интерактивные inputs** (нужны по решению пользователя) и
-**overlay**.
+**информативные telemetry/display** компоненты. Интерактивные компоненты
+(inputs/accordion/collapsible/tabs/overlay) **исключены из объёма** (rev.14) —
+план покрывает только пассивные.
 
 Ключевое ограничение железа: **Adreno 306 без Vulkan → нет WebGPU**,
 значит постобработка EVA-UI (шейдеры) невозможна — только CSS-фолбэки.
@@ -170,20 +187,19 @@ index.html (ванильный JS, без фреймворка) ◀────�
 
 ---
 
-## 2. Полный инвентарь EVA-UI (42 в объёме + 1 вне)
+## 2. Инвентарь EVA-UI (информационные, пассивные): 22 в объёме + 1 вне
+(интерактивные исключены, rev.14)
 
-Условные обозначения: **интерактивность** (P = passive/display, I = interactive
-input, O = overlay/triggered); **data-bind** — нужно ли привязывать данные из
-фида метрик; **статус** — что уже покрыто.
+Условные обозначения: все оставшиеся сущности — **пассивные/информационные (P)**
+(интерактивные I и overlay O исключены, rev.14); **data-bind** — нужно ли
+привязывать данные из фида метрик; **статус** — что уже покрыто.
 
-### Display (7)
+### Display (5) — пассивные
 | # | Компонент (ru / jp) | slug | Int. | data-bind | Статус |
 |---|---|---|---|---|---|
-| 01 | Accordion / 折畳隔壁 | `accordion` | I | нет | — |
 | 02 | Alert / 警戒通達 | `alert` | P | да (условия) | частично (`alerts`) |
 | 09 | Badge / 識別標章 | `badge` | P | да | — |
 | 11 | Card / 表示盤 | `card` | P | да (обёртка) | — |
-| 13 | Collapsible / 機密開示 | `collapsible` | I | нет | — |
 | 31 | Stat Tile / 数値 | `stat-tile` | P | **да** | ✅ rev.13 |
 | 32 | Status Plate / 状態 | `status-plate` | P | да | ✅ rev.13 |
 
@@ -198,9 +214,9 @@ input, O = overlay/triggered); **data-bind** — нужно ли привязы�
 | 15 | Countdown / 活動限界 | `countdown` | P | да (время) | ✅ rev.10 |
 | 19 | Logic Flow / 論理回路 | `flow` | P | да (узлы) | — |
 | 20 | Waveform / 波形 | `waveform` | P | да | ✅ rev.6 |
-| 22 | Progress / 進捗棒 | `progress` | P | да (0..1) | — |
-| 23 | Meter / 計器 | `meter` | P | да | — |
-| 24 | Level Bars / 水位柱 | `level-bars` | P | да | — |
+| 22 | Progress / 進捗棒 | `progress` | P | да (0..1) | ✅ rev.3 (Phase 0) |
+| 23 | Meter / 計器 | `meter` | P | да | ✅ rev.3 (Phase 0) |
+| 24 | Level Bars / 水位柱 | `level-bars` | P | да | ✅ rev.4 |
 | 33 | Phase Plot / 位相収束 | `phase-plot` | P | да (XY) | ✅ rev.8 |
 | 34 | Scope / 基準波形 | `scope` | P | да | ✅ rev.7 |
 | 35 | Offset Strips / 偏差履歴 | `offset-strips` | P | да | ✅ rev.9 |
@@ -208,38 +224,9 @@ input, O = overlay/triggered); **data-bind** — нужно ли привязы�
 | 38 | Table / 戦術一覧 | `table` | P | да (строки) | — |
 | 42 | Topographic Map / 地形図 | `topo-map` | P | да | — |
 
-### Overlay (8) — требуют триггерной модели
-| # | Компонент (ru / jp) | slug | Int. | data-bind | Статус |
-|---|---|---|---|---|---|
-| 03 | Alert Dialog / 緊急確認 | `alert-dialog` | O | да (триггер) | — |
-| 04 | Alert Flash / 警報閃光 | `alert-flash` | O | да (триггер) | — |
-| 16 | Dialog / 設定窓 | `dialog` | O/I | — | — |
-| 17 | Emergency Hex / 警告板 | `emergency-hex` | O | да (триггер) | — |
-| 18 | Emergency / 非常事態 | `emergency` | O | да (триггер) | — |
-| 25 | Popover / 詳細照会 | `popover` | I | — | — |
-| 39 | Toast / 速報通知 | `toast` | O | да (событие) | — |
-| 41 | Tooltip / 注釈標 | `tooltip` | I | — | — |
-
-### Inputs (9) — самый дорогой труд (radix-примитивы)
-| # | Компонент (ru / jp) | slug | Int. | data-bind | Статус |
-|---|---|---|---|---|---|
-| 10 | Button / 操作釦 | `button` | I | действие | — |
-| 12 | Checkbox / 検査項目 | `checkbox` | I | состояние | — |
-| 21 | Input & Textarea / 入力欄 | `input` | I | текст | — |
-| 26 | Radio Group / 選択器 | `radio` | I | выбор | — |
-| 27 | Segmented Control / 切替盤 | `segmented-control` | I | выбор | — |
-| 28 | Select / 割当選択 | `select` | I | выбор | — |
-| 29 | Slider / 調整器 | `slider` | I | значение | — |
-| 30 | Switch / 開閉器 | `switch` | I | вкл/выкл | — |
-| 40 | Toggle Group / 回路群 | `toggle-group` | I | набор | — |
-
-### Navigation (1)
-| # | Компонент | slug | Int. | Статус |
-|---|---|---|---|---|
-| 37 | Tabs / 画面切替 | `tabs` | I | — |
-
-Итого в объёме: **Display 7 + Telemetry 17 + Overlay 8 + Inputs 9 + Navigation 1
-= 42 компонента.**
+Итого в объёме (информационные, пассивные): **Display 5 + Telemetry 17 = 22
+компонента.** Интерактивные сущности (Inputs 9 + Overlay 8 + accordion/collapsible
++ Navigation 1 = 20) исключены из объёма (rev.14).
 
 **Вне объёма (решение пользователя):**
 - ❌ **Sync Block (#43)** — не нужен (его стили уже вендорены в
@@ -269,11 +256,11 @@ CSS EVA-UI. Registry-TSX служит **спецификацией** DOM-стр�
 - ➕ нет build-шага, крышечка по RAM, полный контроль, единый стиль с текущим
   `fill*()`-кодом, легко патчить, payload-пайплайн не меняется.
 - ➖ DOM каждого компонента кодируется руками (но TSX из реестра это даёт);
-  интерактивные radix-компоненты требуют эмуляции поведения.
+  интерактивные radix-компоненты исключены из объёма (rev.14) — эмуляция не требуется.
 
 **Решение:** вариант **B** для всего объёма. Пассивные (Display/Telemetry) —
-ядро киоска (Phase 1); интерактивные inputs — Phase 2 (нужны по решению
-пользователя); overlay — Phase 3.
+ядро киоска (Phase 1). Интерактивные inputs/overlay исключены из объёма
+(rev.14) — фазы 2–3 выпилены.
 
 ### 3.2 Реестр — единственный источник истины
 
@@ -297,7 +284,7 @@ CSS EVA-UI. Registry-TSX служит **спецификацией** DOM-стр�
 | `ReactNode` | строка (возможно с inline-разметкой) или вложенный блок | `label: "GPU"` |
 | массив данных | список YAML | `series: [{path: …}]` |
 | объект-конфиг | map YAML | `axis: {show: true}` |
-| callback (`onChange`/`onClick`) | декларативное действие (Phase 2, inputs) или опустить (пассив) | — |
+| callback (`onChange`/`onClick`) | опустить (пассивные компоненты их не имеют; интерактивные исключены, rev.14) | — |
 | `HTMLAttributes` (`className`/`style`/`data-*`) | точечный passthrough | `class: "kk-x"` |
 
 - На каждый компонент — свой `_norm_<slug>_item()` по образцу `_norm_readout_item`.
@@ -318,7 +305,7 @@ CSS EVA-UI. Registry-TSX служит **спецификацией** DOM-стр�
 
 ### 3.5 Расширение системы раскладки
 
-- Сейчас: упорядоченные секции с `columns`. Для 42 компонентов добавить
+- Сейчас: упорядоченные секции с `columns`. Для информационных компонентов добавить
   `component:`-элементы с `span` (ширина в колонках) и опциональным grid-DSL:
   `grid: {cols: N, items: [{component: meter, span: 2}, …]}`.
 - Сохранить текущий `web_layout` как частный случай (секции → grid с `cols`).
@@ -380,8 +367,7 @@ CSS EVA-UI. Registry-TSX служит **спецификацией** DOM-стр�
   `bind`/`value`/`tone`/`tone_if`, уже подключённый `evangelion-sync.css`; badge
   удерживается компактным через `justify-self: start`). Badge, Card, Table, Alert
   — пустые стабы в реестре (`files: {}`), официальной спеки нет → вне объёма до
-  появления спеки. Интерактивный Display (Accordion, Collapsible) — перенесён в
-  Phase 2.
+  появления спеки. Интерактивный Display (Accordion, Collapsible) исключён из объёма (rev.14).
 - Telemetry (все пассивные): **Area/Bar/Line Chart ✅** (rev.5 — новые
   JS-дескрипторы поверх CSS-экстрактов, `series[].path` → официальные ряды;
   `drawGraph` оставлен для секции `graphs`),
@@ -401,23 +387,12 @@ CSS EVA-UI. Registry-TSX служит **спецификацией** DOM-стр�
   (Progress и Meter ✅ уже реализованы в Phase 0 как пилоты фундамента.)
 - Приоритет внутри фазы — по запросу пользователя (сначала самые информативные).
 
-### Phase 2 — Интерактивные inputs + интерактивный Display
-(нужны по решению пользователя)
-- Inputs: Button, Checkbox, Input & Textarea, Radio, Segmented Control, Select,
-  Slider, Switch, Toggle Group.
-- Интерактивный Display: Accordion, Collapsible (expand/collapse).
-- Требуется конвейер ввода: **touch в WebView → JS-состояние → Python**
-  (обратный канал через уже существующий `postMessage`/`kugi` handler);
-  фокус/клавиатура (есть ли у Cage focus-политика — проверить);
-  эмуляция radix-поведения (aria, клавиши) — самый трудоёмкий.
-- Персистентность состояния: где живут значения inputs (in-memory JS vs
-  запись в YAML/файл на телефоне) — решить в Phase 0.
-
-### Phase 3 — Navigation + overlay
-- Tabs (как переключение «экранов» киоска — синергия с inputs), Tooltip,
-  Popover, Toast (триггерные уведомления из фида/checks).
-- Сложные overlay: Dialog, Alert Dialog, Alert Flash, Emergency, Emergency Hex.
-- Требуется триггерная модель: порог метрики / событие check / действие.
+### Phase 2–3 — Интерактивные компоненты — ❌ ИСКЛЮЧЕНЫ (rev.14)
+По решению пользователя интерактивные/триггерные сущности выпилены из объёма:
+Inputs (9), интерактивный Display (accordion/collapsible), Navigation (tabs)
+и Overlay (8). План покрывает только информационные (пассивные) компоненты:
+Phase 0–1 закрыты, остаток informational заблокирован (flow/system-map/topo-map)
+или пустые стабы реестра (alert/badge/card/table).
 
 ### Phase 4 — Полировка
 - Финальная документация (README: каталог компонентов + матрица пропсов).
@@ -442,7 +417,7 @@ stat-tile:
   attrs: HTMLAttributes passthrough (class, data-*)
 ```
 
-Аналогично расписывается каждый из 42 — это и будет «поддержка всех пропсов».
+Аналогично расписывается каждый из 22 informational — это и будет «поддержка всех пропсов».
 
 ---
 
@@ -452,10 +427,9 @@ stat-tile:
 |---|---|---|
 | Adreno 306 без Vulkan | нет WebGPU-постобработки | CSS-фолбэки (scanlines/glow/зерно) |
 | RAM 1.8 ГБ | OOM на тяжёлом бандле | ванильные дескрипторы, без React |
-| radix-интерактивы | дорогой труд эмуляции | Phase 2 (нужны); дробная подача, лёгкие альтернативы |
 | WebKit 6.0 (WPE) | особенности CSS/JS | тестировать фичи на устройстве |
 | musl / нет pip | нет тяжёлых зависимостей | только stdlib + GI |
-| 42 компонента @ 1 Гц | CPU/перерисовка | инкрементальный апдейт (bodySig), canvas-reuse, rAF |
+| 22 компонента @ 1 Гц | CPU/перерисовка | инкрементальный апдейт (bodySig), canvas-reuse, rAF |
 | экран 720×1280 | плотные компоненты | responsive-scale, span в grid |
 | hot-reload не грузит WebView | правки index.html/py = рестарт | планировать рестарты пачками |
 
@@ -475,12 +449,11 @@ stat-tile:
 
 ## 8. Открытые вопросы — ЗАКРЫТЫ (ответы пользователя, rev.2)
 
-1. **Touch-интерактив: НУЖЕН.** Inputs — полноценная Phase 2 (не «гейт»).
-   Reverse-канал ввода уже есть (`postMessage`/`kugi`), но потребует
-   расширения протокола payload'а (события JS→Python) и решения по
-   персистентности состояний.
-2. **Приоритет: сначала информативные, затем интерактивные.** Порядок фаз
-   зафиксирован: фундамент → пассивные display/telemetry → inputs → overlay.
+1. **Touch-интерактив: НЕ нужен** (rev.14 — интерактивные компоненты исключены
+   из объёма). Reverse-канал `kugi` (JS→Python) под inputs не требуется;
+   handler остаётся только под switch-кнопку режимов.
+2. **Приоритет: только информационные (rev.14).** Порядок фаз: фундамент →
+   пассивные display/telemetry. Интерактивные (inputs → overlay) выпилены.
 3. **Переключатель тем: НЕ нужен.** Тема — только конфиг `web_theme:`,
    без рантайм-UI.
 4. **Звук: НЕ нужен.** WebAudio не подключаем.
@@ -497,8 +470,7 @@ stat-tile:
 2. ✅ Экстрактор пропсов/DOM (`tools/extract-reg.py`) → `web/registry/index.json`
    (сводная таблица RICH/PART/thin + категории).
 3. ✅ Каркас дескрипторов + диспетчер `component:` в `index.html`/`kugikiosk.py`
-   (reverse-канал `kugi` для inputs — Phase 2; handler уже живёт под
-   switch-кнопку и переиспользуется).
+   (handler `kugi` живёт под switch-кнопку режимов; под интерактивные inputs не требуется — rev.14).
 4. ✅ Пилоты `progress` + `meter` обкатаны на устройстве (скриншот + пиксельный
    анализ); по пути найден и исправлен баг `bind` для history-массивов.
 5. ✅ README: раздел «EVA-UI components» + матрицы пропсов progress/meter.
@@ -512,6 +484,6 @@ stat-tile:
 > Следующие шаги — по образцу существующих компонентов
 > (`_norm_<slug>_props` + пара `build`/`update` (+`resolve`) в `COMPONENTS`,
 > CSS через `<link>`, юнит-тесты слайс+шим, деплой/верификация/коммит):
-> Phase 2 (inputs + accordion/collapsible, reverse-канал через `kugi`-
-> postMessage). SPEK-TSX лежат в `/tmp/eva-specs/`
+> Интерактивные фазы (inputs + accordion/collapsible/tabs/overlay) исключены
+> (rev.14); план закрыт на пассивных компонентах. SPEK-TSX лежат в `/tmp/eva-specs/`
 > (извлечены из `web/registry/*.json`, `files[].content`).
