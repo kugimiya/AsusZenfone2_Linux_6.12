@@ -8,6 +8,8 @@
 <link rel="stylesheet" href="css/evangelion-themes.css">
 <link rel="stylesheet" href="css/evangelion-meter.css">
 <link rel="stylesheet" href="css/evangelion-sync.css">
+<link rel="stylesheet" href="css/evangelion-area-chart.css">
+<link rel="stylesheet" href="css/evangelion-charts.css">
 <style>
   /* ---- kiosk-specific layout on top of EVA-UI tokens ---- */
   html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; }
@@ -620,6 +622,177 @@ function resolveComponentData(spec) {
   return data;
 }
 
+// --- EVA-UI charts: SVG helpers, curve math, feed shaping --------------------
+// Ported from the registry TSX (area-chart / bar-chart / line-chart) so the DOM
+// and the geometry match the official components. The interactive parts of the
+// official charts (hover cursor, tooltip, range buttons, the spike animation)
+// are not reproduced — the kiosk is a passive display; `series[].path` is the
+// KugisKiosk extension that replaces the static `data` prop.
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+let chartUidSeq = 0;   // unique ids for gradients / clip paths
+
+function svgEl(tag, attrs, cls) {
+  const e = document.createElementNS(SVG_NS, tag);
+  if (cls) e.setAttribute("class", cls);
+  if (attrs) for (const k in attrs) e.setAttribute(k, String(attrs[k]));
+  return e;
+}
+function svgText(x, y, str, cls, anchor) {
+  const t = svgEl("text", { x, y, "text-anchor": anchor || "middle" }, cls);
+  t.textContent = str;
+  return t;
+}
+
+// official niceMax (area-chart.tsx)
+function niceMax(v) {
+  if (v <= 0) return 1;
+  const e = Math.pow(10, Math.floor(Math.log10(v)));
+  const f = v / e;
+  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * e;
+}
+
+// official monotone cubic (Fritsch-Carlson): smooth, never overshoots
+function monotonePath(p) {
+  const n = p.length;
+  if (n < 2) return "";
+  if (n === 2) return `M${p[0][0]},${p[0][1]}L${p[1][0]},${p[1][1]}`;
+  const dx = [], m = [];
+  for (let i = 0; i < n - 1; i++) {
+    dx.push(p[i + 1][0] - p[i][0]);
+    m.push((p[i + 1][1] - p[i][1]) / (dx[i] || 1));
+  }
+  const t = [m[0]];
+  for (let i = 1; i < n - 1; i++) t.push(m[i - 1] * m[i] <= 0 ? 0 : (m[i - 1] + m[i]) / 2);
+  t.push(m[n - 2]);
+  for (let i = 0; i < n - 1; i++) {
+    if (m[i] === 0) { t[i] = 0; t[i + 1] = 0; continue; }
+    const a = t[i] / m[i], b = t[i + 1] / m[i], h = a * a + b * b;
+    if (h > 9) { const k = 3 / Math.sqrt(h); t[i] = k * a * m[i]; t[i + 1] = k * b * m[i]; }
+  }
+  let d = `M${p[0][0].toFixed(1)},${p[0][1].toFixed(1)}`;
+  for (let i = 0; i < n - 1; i++) {
+    const h = dx[i] / 3;
+    d += `C${(p[i][0] + h).toFixed(1)},${(p[i][1] + t[i] * h).toFixed(1)} ${(p[i + 1][0] - h).toFixed(1)},${(p[i + 1][1] - t[i + 1] * h).toFixed(1)} ${p[i + 1][0].toFixed(1)},${p[i + 1][1].toFixed(1)}`;
+  }
+  return d;
+}
+function linePath(p, curve) {
+  if (!p.length) return "";
+  if (curve === "natural") return monotonePath(p);
+  if (curve === "step") {
+    let d = `M${p[0][0].toFixed(1)},${p[0][1].toFixed(1)}`;
+    for (let i = 1; i < p.length; i++) {
+      const mx = (p[i - 1][0] + p[i][0]) / 2;
+      d += `H${mx.toFixed(1)}V${p[i][1].toFixed(1)}`;
+    }
+    return d + `H${p[p.length - 1][0].toFixed(1)}`;
+  }
+  return p.map((q, i) => `${i ? "L" : "M"}${q[0].toFixed(1)},${q[1].toFixed(1)}`).join("");
+}
+// the area between an upper line and a lower line, both left to right
+function bandPath(top, base, curve) {
+  const up = linePath(top, curve);
+  const back = linePath([...base].reverse(), curve).replace(/^M/, "L");
+  return `${up}${back}Z`;
+}
+
+// KugisKiosk: a metric path -> a number array. History arrays keep their
+// length (non-finite samples become 0, like the official `Number(r[key])||0`);
+// a scalar becomes a single sample; anything missing is empty.
+function metricArray(path) {
+  const [found, val] = walkPath(state.metrics, path);
+  if (!found || val == null) return [];
+  const num = (v) => (v != null && v !== "" && Number.isFinite(Number(v)) ? Number(v) : 0);
+  if (Array.isArray(val)) return val.map(num);
+  const n = Number(val);
+  return Number.isFinite(n) ? [n] : [];
+}
+
+// Shared chart data: shape feed history into the official row model
+// (AreaDatum[] with an "x" key). `points` keeps the last N samples.
+function chartSeriesData(spec) {
+  const p = spec.props || {};
+  const series = (p.series || []).map((s, k) => ({
+    key: s.key || String(s.path || "").split(".").pop() || `s${k}`,
+    path: s.path, label: s.label || s.key, tone: s.tone,
+  }));
+  const arrays = series.map((s) => metricArray(s.path));
+  let n = 0;
+  for (const a of arrays) n = Math.max(n, a.length);
+  const pts = p.points != null ? Math.min(p.points, n) : n;
+  const off = n - pts;
+  const rows = [];
+  for (let i = off; i < n; i++) {
+    const row = { x: i };
+    series.forEach((s, k) => { row[s.key] = arrays[k][i] != null ? arrays[k][i] : 0; });
+    rows.push(row);
+  }
+  return { rows, series, xLabels: p.xLabels || null };
+}
+const fmtYArea = (v) => (Math.abs(v) >= 1000 ? `${(v / 1000).toFixed(1)}k` : String(Math.round(v)));
+const fmtYLine = (v) => (Math.abs(v) >= 1000 ? `${(v / 1000).toFixed(1)}k` : Number.isInteger(v) ? String(v) : v.toFixed(1));
+const chartXOf = (data, i) =>
+  (data.xLabels && data.xLabels[i] != null) ? data.xLabels[i] : String(data.rows[i].x);
+
+// chart card header (title + titleJp + description + status lines); the
+// official range buttons are interactive — skipped in the kiosk
+function chartHead(spec) {
+  const p = spec.props || {};
+  const status = p.status || [];
+  if (!p.title && !status.length) return null;
+  const head = el("div", "eu-ac-head");
+  const titles = el("div", "eu-ac-titles");
+  if (p.title) {
+    const t = el("div", "eu-ac-title", p.title);
+    if (p.titleJp) t.appendChild(el("span", "eu-ac-jp", p.titleJp));
+    titles.appendChild(t);
+  }
+  if (p.description) titles.appendChild(el("div", "eu-ac-desc", p.description));
+  head.appendChild(titles);
+  if (status.length) {
+    const ul = el("ul", "eu-chart-status");
+    ul.setAttribute("aria-label", "Status");
+    status.forEach((s, i) => {
+      const li = el("li");
+      li.dataset.tone = s.tone || "amber";
+      li.setAttribute("style", `--i:${i}`);
+      li.appendChild(el("span", "", s.label));
+      li.appendChild(el("b", "", s.value != null ? String(s.value) : ""));
+      ul.appendChild(li);
+    });
+    head.appendChild(ul);
+  }
+  return head;
+}
+function chartLegend(spec, series, tones) {
+  const p = spec.props || {};
+  if (!p.legend) return null;
+  const box = el("div", "eu-ac-legend");
+  series.forEach((s, k) => {
+    const sp = el("span");
+    sp.dataset.tone = s.tone || tones[k % tones.length];
+    sp.appendChild(el("i"));
+    sp.appendChild(document.createTextNode(s.label || s.key));
+    box.appendChild(sp);
+  });
+  return box;
+}
+// status line values refresh from their `bind` on every data tick
+function chartStatusRefresh(root, spec) {
+  const bs = (spec.props || {}).status || [];
+  const bEls = root.querySelectorAll(".eu-chart-status b");
+  bs.forEach((s, i) => {
+    const bEl = bEls[i];
+    if (!bEl) return;
+    let txt = "";
+    if (s.bind) { const v = metricScalar(s.bind); txt = v != null ? fmtNum(v) : ""; }
+    else txt = s.value != null ? String(s.value) : "";
+    bEl.textContent = txt;
+  });
+}
+const chartWidth = (plot) => Math.max(240, Math.round(plot.clientWidth || 0) || 560);
+
 const COMPONENTS = {
   progress: {
     build(spec) {
@@ -848,6 +1021,322 @@ const COMPONENTS = {
         const lbl = lblEls[i];
         if (lbl) lbl.dataset.bad = bad ? "true" : "false";
       });
+    },
+  },
+  // --- charts (EvaAreaChart / EvaBarChart / EvaLineChart) --------------------
+
+  "area-chart": {
+    resolve: chartSeriesData,
+    build(spec) {
+      const p = spec.props || {};
+      const root = el("div", "eu-ac");
+      const head = chartHead(spec);
+      if (head) root.appendChild(head);
+      const plot = el("div", "eu-ac-plot");
+      plot.appendChild(svgEl("svg", { "data-bloom": "", role: "img", "aria-label": p.title || "Area chart" }));
+      root.appendChild(plot);
+      const leg = chartLegend(spec, chartSeriesData(spec).series, ["amber", "blue", "red", "mint"]);
+      if (leg) root.appendChild(leg);
+      return root;
+    },
+    update(root, spec, data) {
+      const p = spec.props || {};
+      const plot = root.querySelector(".eu-ac-plot");
+      const svg = plot.querySelector("svg");
+      const W = chartWidth(plot);
+      const H = p.height != null ? p.height : 220;
+      const rows = data.rows, series = data.series;
+      const n = rows.length;
+      const stack = !!(p.stacked || p.expanded);
+      const padL = p.axes ? 40 : 8, padR = 8, padT = 10, padB = 26;
+      const iw = W - padL - padR, ih = H - padT - padB;
+      const xs = rows.map((_, i) => padL + (n > 1 ? (i * iw) / (n - 1) : iw / 2));
+      const vals = rows.map((r) => series.map((s) => Number(r[s.key]) || 0));
+      const tot = vals.map((v) => v.reduce((a, b) => a + b, 0));
+      let max = 0;
+      vals.forEach((v, i) => { max = Math.max(max, stack ? tot[i] : Math.max(...v)); });
+      const ymax = p.expanded ? 1 : niceMax(max * 1.05);
+      const y = (v) => padT + ih - (v / ymax) * ih;
+      const ticks = Array.from({ length: 5 }, (_, i) => (ymax * i) / 4);
+      const every = Math.max(1, Math.ceil(n / Math.max(2, Math.floor(iw / 72))));
+      const curve = p.curve || "natural";
+      svg.textContent = "";
+      svg.setAttribute("width", W); svg.setAttribute("height", H);
+      svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+      for (let i = 0; i < 5; i++) {
+        const gy = y(ticks[i]).toFixed(1);
+        svg.appendChild(svgEl("line", { x1: padL, x2: W - 8, y1: gy, y2: gy }, "eu-ac-grid"));
+      }
+      if (p.axes) {
+        for (let i = 0; i < 5; i++) {
+          const t = svgText(padL - 8, y(ticks[i]).toFixed(1), p.expanded ? `${Math.round(ticks[i] * 100)}%` : fmtYArea(ticks[i]), "eu-ac-tick", "end");
+          t.setAttribute("dominant-baseline", "central");
+          svg.appendChild(t);
+        }
+      }
+      for (let i = 0; i < n; i++) {
+        if (i % every !== 0) continue;
+        svg.appendChild(svgText(xs[i].toFixed(1), H - 8, chartXOf(data, i), "eu-ac-tick", i === 0 ? "start" : "middle"));
+      }
+      const tones = ["amber", "blue", "red", "mint"];
+      series.forEach((s, k) => {
+        const g = svgEl("g", null, "eu-ac-series");
+        g.dataset.tone = s.tone || tones[k % 4];
+        const top = [], base = [];
+        vals.forEach((v, i) => {
+          const scale = p.expanded ? 1 / (tot[i] || 1) : 1;
+          const below = stack ? v.slice(0, k).reduce((a, b) => a + b, 0) * scale : 0;
+          top.push([xs[i], y(below + v[k] * scale)]);
+          base.push([xs[i], y(below)]);
+        });
+        g.appendChild(svgEl("path", { d: bandPath(top, base, curve) }, "eu-ac-area"));
+        g.appendChild(svgEl("path", { d: linePath(top, curve) }, "eu-ac-line"));
+        svg.appendChild(g);
+      });
+    },
+  },
+
+  "bar-chart": {
+    resolve: chartSeriesData,
+    build(spec) {
+      const p = spec.props || {};
+      const root = el("div", "eu-ac eu-bc");
+      root._uid = "bc" + (++chartUidSeq);   // gradient / clip ids
+      const head = chartHead(spec);
+      if (head) root.appendChild(head);
+      const plot = el("div", "eu-ac-plot");
+      plot.appendChild(svgEl("svg", { "data-bloom": "", role: "img", "aria-label": p.title || "Bar chart" }));
+      root.appendChild(plot);
+      if (p.tags && p.tags.length) {
+        const ul = el("ul", "eu-chart-tags");
+        for (const t of p.tags) ul.appendChild(el("li", "", t));
+        root.appendChild(ul);
+      }
+      const leg = chartLegend(spec, chartSeriesData(spec).series, ["mint", "blue", "amber", "red"]);
+      if (leg) root.appendChild(leg);
+      return root;
+    },
+    update(root, spec, data) {
+      const p = spec.props || {};
+      const plot = root.querySelector(".eu-ac-plot");
+      const svg = plot.querySelector("svg");
+      const W = chartWidth(plot);
+      const H = p.height != null ? p.height : 240;
+      const rows = data.rows, series = data.series;
+      const n = rows.length;
+      const padL = p.axes ? 40 : 6, padR = 6, padT = 6, padB = 40;
+      const iw = W - padL - padR, ih = H - padT - padB;
+      const base = padT + ih;
+      const band = iw / Math.max(1, n);
+      const base0 = rows.map((r) => series.map((s) => Number(r[s.key]) || 0));
+      const sum = (v) => v.reduce((a, b) => a + b, 0);
+      const tot = base0.map(sum);
+      // no spike animation in the kiosk -> the calm resting scale
+      const ymax = niceMax(Math.max(1, ...tot) * 1.08);
+      const y = (v) => base - (v / ymax) * ih;
+      const x0 = (i) => padL + i * band;
+      const level = (i) => (p.alert != null && tot[i] >= p.alert ? "alert" : p.warn != null && tot[i] >= p.warn ? "warn" : undefined);
+      const hi = new Set(p.highlight || []);
+      const toneOf = (s, k) => s.tone || ["mint", "blue", "amber", "red"][k % 4];
+      const uid = root._uid;
+      // shadcn bars: one rect per series per column, stacked
+      const bars = base0.map((v, i) => {
+        let acc = 0;
+        return v.map((val) => {
+          const r = { x: x0(i) + band * 0.16, w: band * 0.68, y: y(acc + val), h: y(acc) - y(acc + val) };
+          acc += val;
+          return r;
+        });
+      });
+      // the energy plate: touching columns, highlighted ones left for capsules
+      const plate = base0.flatMap((v, i) => {
+        if (hi.has(i)) return [];
+        let acc = 0;
+        return v.map((val, k) => {
+          const r = { i, k, x: x0(i) - 0.3, w: band + 0.6, y: y(acc + val), h: y(acc) - y(acc + val) };
+          acc += val;
+          return r;
+        });
+      });
+      const CAP = 15;
+      const caps = [...hi].filter((i) => i >= 0 && i < n).map((i) => {
+        const count = Math.max(1, Math.round((tot[i] / ymax) * (ih / CAP)));
+        return { i, pills: Array.from({ length: count }, (_, j) => ({ x: x0(i) + band * 0.06, w: band * 0.88, y: base - (j + 1) * CAP + 2, h: CAP - 4 })) };
+      });
+      const topTicks = Array.from({ length: Math.floor(iw / 9) }, (_, j) => ({ x: padL + 4 + j * 9, major: j % 6 === 0, skip: j % 12 === 11 }));
+      const axisTicks = Array.from({ length: Math.floor(iw / 6) + 1 }, (_, j) => ({ x: padL + j * 6, major: j % 5 === 0 }));
+      const guides = Array.from({ length: Math.ceil(iw / 36) + 2 }, (_, j) => padL + j * 36);
+      const yTicks = Array.from({ length: 5 }, (_, i) => (ymax * i) / 4);
+      const every = Math.max(1, Math.ceil(n / Math.max(2, Math.floor(iw / 56))));
+      svg.textContent = "";
+      svg.setAttribute("width", W); svg.setAttribute("height", H);
+      svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+      const defs = svgEl("defs");
+      const clip = svgEl("clipPath", { id: `${uid}-clip` });
+      clip.appendChild(svgEl("rect", { x: padL, y: 0, width: iw, height: base }));
+      defs.appendChild(clip);
+      for (const tone of ["mint", "blue", "amber", "red", "grey"]) {
+        const lg = svgEl("linearGradient", { id: `${uid}-${tone}`, x1: 0, y1: 0, x2: 0, y2: 1 });
+        lg.appendChild(svgEl("stop", { offset: 0, "data-tone": tone }, "eu-bc-stop-top"));
+        lg.appendChild(svgEl("stop", { offset: 1, "data-tone": tone }, "eu-bc-stop-low"));
+        defs.appendChild(lg);
+      }
+      svg.appendChild(defs);
+      for (let i = 0; i < 5; i++) {
+        const gy = y(yTicks[i]).toFixed(1);
+        svg.appendChild(svgEl("line", { x1: padL, x2: W - 6, y1: gy, y2: gy }, "eu-ac-grid"));
+      }
+      if (p.axes) {
+        for (let i = 0; i < 5; i++) {
+          const t = svgText(padL - 8, y(yTicks[i]).toFixed(1), fmtYArea(yTicks[i]), "eu-ac-tick", "end");
+          t.setAttribute("dominant-baseline", "central");
+          svg.appendChild(t);
+        }
+      }
+      const gBars = svgEl("g", null, "eu-bc-bars");
+      bars.forEach((col, i) => col.forEach((b, k) => {
+        const attrs = { x: b.x.toFixed(1), width: b.w.toFixed(1), rx: k === col.length - 1 ? 4 : 0, "data-tone": hi.has(i) ? "amber" : toneOf(series[k], k), style: `y:${b.y.toFixed(1)};height:${Math.max(0, b.h).toFixed(1)};--i:${i}` };
+        if (level(i)) attrs["data-level"] = level(i);
+        if (k === col.length - 1) attrs["data-top"] = "";
+        gBars.appendChild(svgEl("rect", attrs, "eu-bc-bar"));
+      }));
+      svg.appendChild(gBars);
+      const gPlate = svgEl("g", { "clip-path": `url(#${uid}-clip)` }, "eu-bc-plate");
+      const gIn = svgEl("g");
+      const gGuides = svgEl("g", null, "eu-bc-guides");
+      for (const gx of guides) gGuides.appendChild(svgEl("line", { x1: gx, x2: gx, y1: padT + 16, y2: base }));
+      gIn.appendChild(gGuides);
+      const gRuler = svgEl("g", null, "eu-bc-ruler");
+      for (const t of topTicks) {
+        if (t.skip) continue;
+        const ln = svgEl("line", { x1: t.x, x2: t.x, y1: padT, y2: padT + (t.major ? 11 : 8) });
+        if (t.major) ln.setAttribute("data-major", "");
+        gRuler.appendChild(ln);
+      }
+      gIn.appendChild(gRuler);
+      const gRise = svgEl("g", null, "eu-bc-rise");
+      for (const c of plate) {
+        const lv = level(c.i);
+        const tone = lv === "alert" ? "red" : lv === "warn" ? "amber" : toneOf(series[c.k], c.k);
+        const attrs = { x: c.x.toFixed(1), width: c.w.toFixed(1), fill: `url(#${uid}-${tone})`, style: `y:${c.y.toFixed(1)};height:${Math.max(0, c.h).toFixed(1)};--i:${c.i}` };
+        if (lv) attrs["data-level"] = lv;
+        gRise.appendChild(svgEl("rect", attrs, "eu-bc-step"));
+      }
+      gIn.appendChild(gRise);
+      const gCaps = svgEl("g", null, "eu-bc-caps");
+      for (const c of caps) c.pills.forEach((pl, j) => {
+        gCaps.appendChild(svgEl("rect", { x: pl.x.toFixed(1), y: pl.y.toFixed(1), width: pl.w.toFixed(1), height: pl.h, rx: pl.h / 2, style: `--j:${j}` }, "eu-bc-cap"));
+      });
+      gIn.appendChild(gCaps);
+      gPlate.appendChild(gIn);
+      svg.appendChild(gPlate);
+      const gAxis = svgEl("g", null, "eu-bc-axis");
+      gAxis.appendChild(svgEl("line", { x1: padL, x2: padL + iw, y1: base + 1, y2: base + 1 }, "eu-bc-axis-line"));
+      gAxis.appendChild(svgEl("line", { x1: padL, x2: padL + iw, y1: base + 12, y2: base + 12 }, "eu-bc-axis-line2"));
+      for (const t of axisTicks) {
+        const ln = svgEl("line", { x1: t.x, x2: t.x, y1: base + (t.major ? 2 : 5), y2: base + (t.major ? 12 : 9) }, "eu-bc-axis-tick");
+        if (t.major) ln.setAttribute("data-major", "");
+        gAxis.appendChild(ln);
+      }
+      svg.appendChild(gAxis);
+      for (let i = 0; i < n; i++) {
+        if (i % every !== 0) continue;
+        svg.appendChild(svgText((x0(i) + band / 2).toFixed(1), H - 8, chartXOf(data, i), "eu-ac-tick eu-bc-xlabel"));
+      }
+      chartStatusRefresh(root, spec);
+    },
+  },
+
+  "line-chart": {
+    resolve: chartSeriesData,
+    build(spec) {
+      const p = spec.props || {};
+      const root = el("div", "eu-ac eu-lc");
+      const head = chartHead(spec);
+      if (head) root.appendChild(head);
+      const plot = el("div", "eu-ac-plot");
+      plot.appendChild(svgEl("svg", { "data-bloom": "", role: "img", "aria-label": p.title || "Line chart" }));
+      const alarm = el("div", "eu-lc-alarm");
+      alarm.setAttribute("aria-live", "polite");
+      plot.appendChild(alarm);
+      root.appendChild(plot);
+      const leg = chartLegend(spec, chartSeriesData(spec).series, ["amber", "mint", "blue", "red"]);
+      if (leg) root.appendChild(leg);
+      return root;
+    },
+    update(root, spec, data) {
+      const p = spec.props || {};
+      const plot = root.querySelector(".eu-ac-plot");
+      const svg = plot.querySelector("svg");
+      const W = chartWidth(plot);
+      const H = p.height != null ? p.height : 260;
+      const rows = data.rows, series = data.series;
+      const n = rows.length;
+      const padL = 46, padR = 10, padT = 10, padB = 26;
+      const iw = W - padL - padR, ih = H - padT - padB;
+      const base = padT + ih;
+      const xs = rows.map((_, i) => padL + (n > 1 ? (i * iw) / (n - 1) : iw / 2));
+      const vals = rows.map((r) => series.map((s) => Number(r[s.key]) || 0));
+      const flat = vals.flat();
+      const top = p.max != null ? p.max : niceMax(Math.max(1, p.limit != null ? p.limit : 0, ...(flat.length ? flat : [1])) * 1.05);
+      const y = (v) => base - (Math.min(v, top) / top) * ih;
+      const lines = series.map((_, k) => vals.map((v, i) => [xs[i], y(v[k])]));
+      const ticks = p.ticks != null ? p.ticks : 6;
+      const yTicks = Array.from({ length: ticks + 1 }, (_, i) => (top * i) / ticks);
+      const minor = Array.from({ length: ticks * 4 + 1 }, (_, i) => base - (i * ih) / (ticks * 4));
+      const cols = Array.from({ length: 5 }, (_, i) => padL + (i * iw) / 4);
+      const crossX = Array.from({ length: 8 }, (_, i) => padL + ((i + 0.5) * iw) / 8);
+      const every = Math.max(1, Math.ceil(n / Math.max(2, Math.floor(iw / 64))));
+      const tripped = p.limit != null && flat.some((q) => q >= p.limit);
+      const curve = p.curve || "natural";
+      const toneOf = (s, k) => s.tone || ["amber", "mint", "blue", "red"][k % 4];
+      svg.textContent = "";
+      svg.setAttribute("width", W); svg.setAttribute("height", H);
+      svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+      for (let i = 0; i < yTicks.length; i++) {
+        const gy = y(yTicks[i]).toFixed(1);
+        svg.appendChild(svgEl("line", { x1: padL, x2: W - 10, y1: gy, y2: gy }, "eu-ac-grid eu-lc-row"));
+      }
+      const gCols = svgEl("g", null, "eu-lc-cols");
+      for (const cx of cols) gCols.appendChild(svgEl("line", { x1: cx, x2: cx, y1: padT - 6, y2: base }));
+      svg.appendChild(gCols);
+      const gCross = svgEl("g", null, "eu-lc-cross");
+      for (const cx of crossX) {
+        for (let i = 1; i < yTicks.length; i++) {
+          const cy = y(yTicks[i]);
+          gCross.appendChild(svgEl("path", { d: `M${(cx - 4).toFixed(1)},${cy.toFixed(1)}H${(cx + 4).toFixed(1)}M${cx.toFixed(1)},${(cy - 4).toFixed(1)}V${(cy + 4).toFixed(1)}` }));
+        }
+      }
+      svg.appendChild(gCross);
+      const gRuler = svgEl("g", null, "eu-lc-ruler");
+      gRuler.appendChild(svgEl("line", { x1: padL - 8, x2: padL - 8, y1: padT - 6, y2: base }, "eu-lc-ruler-spine"));
+      for (const my of minor) gRuler.appendChild(svgEl("line", { x1: padL - 12, x2: padL - 8, y1: my.toFixed(1), y2: my.toFixed(1) }, "eu-lc-ruler-tick"));
+      svg.appendChild(gRuler);
+      for (let i = 0; i < yTicks.length; i++) {
+        const t = svgText(padL - 14, y(yTicks[i]).toFixed(1), fmtYLine(yTicks[i]), "eu-ac-tick eu-lc-ylabel", "end");
+        t.setAttribute("dominant-baseline", "central");
+        svg.appendChild(t);
+      }
+      svg.appendChild(svgEl("line", { x1: padL - 8, x2: W - 10, y1: base, y2: base }, "eu-lc-floor"));
+      for (let i = 0; i < n; i++) {
+        if (i % every !== 0) continue;
+        svg.appendChild(svgText(xs[i].toFixed(1), H - 6, chartXOf(data, i), "eu-ac-tick eu-lc-xlabel", i === 0 ? "start" : "middle"));
+      }
+      if (p.limit != null) {
+        const ly = y(p.limit).toFixed(1);
+        svg.appendChild(svgEl("line", { x1: padL, x2: W - 10, y1: ly, y2: ly }, "eu-lc-limit"));
+      }
+      series.forEach((s, k) => {
+        const g = svgEl("g", null, "eu-ac-series");
+        g.dataset.tone = toneOf(s, k);
+        g.appendChild(svgEl("path", { d: linePath(lines[k], curve), pathLength: 1, style: `--k:${k}` }, "eu-lc-line"));
+        if (p.dots) lines[k].forEach(([px, py]) => g.appendChild(svgEl("circle", { cx: px.toFixed(1), cy: py.toFixed(1), r: 3 }, "eu-lc-dot")));
+        svg.appendChild(g);
+      });
+      const alarm = plot.querySelector(".eu-lc-alarm");
+      alarm.textContent = "";
+      if (tripped) for (const a of (p.alarm || ["NEAR LIMIT", "DANGER"])) alarm.appendChild(el("span", "", a));
+      chartStatusRefresh(root, spec);
     },
   },
 };

@@ -706,12 +706,193 @@ def _norm_level_bars_props(p):
     return out
 
 
+# --- charts (area-chart / bar-chart / line-chart) -----------------------------
+
+_CHART_TONES = ("amber", "red", "blue", "mint", "grey")   # AreaTone
+_AREA_CURVES = ("natural", "linear", "step")               # AreaCurve
+
+
+def _norm_chart_series(raw):
+    """Normalize a chart `series:` list; each item needs a feed `path`.
+
+    KugisKiosk extension over the official `AreaSeries {key, label, tone}`:
+    `path` points at a history array (or scalar) in the metrics feed; JS
+    shapes the rows. Items without a usable path are dropped.
+    """
+    if not isinstance(raw, list) or not raw:
+        return None
+    out = []
+    for k, s in enumerate(raw[:8]):
+        if not isinstance(s, dict):
+            continue
+        path = _norm_text(s.get("path"))
+        if not path:
+            continue
+        item = {"path": path}
+        key = _norm_text(s.get("key"))
+        if key:
+            item["key"] = key
+        else:
+            item["key"] = path.rsplit(".", 1)[-1] or f"s{k}"
+        label = _norm_text(s.get("label"))
+        if label:
+            item["label"] = label
+        tone = _norm_text(s.get("tone"))
+        if tone in _CHART_TONES:
+            item["tone"] = tone
+        out.append(item)
+    return out or None
+
+
+def _norm_chart_base(p, out):
+    """Shared chart props (title/description/series/points/height/axes/…).
+
+    Returns None when the props are unusable — `series` is required for all
+    three charts. `label` is accepted as an alias of the official `title`.
+    """
+    title = _norm_text(p.get("title")) or _norm_text(p.get("label"))
+    if title:
+        out["title"] = title
+    title_jp = (_norm_text(p.get("titleJp"))
+                or _norm_text(p.get("title_jp"))
+                or _norm_text(p.get("titlejp")))
+    if title_jp:
+        out["titleJp"] = title_jp
+    desc = _norm_text(p.get("description"))
+    if desc:
+        out["description"] = desc
+    series = _norm_chart_series(p.get("series"))
+    if series is None:
+        return None
+    out["series"] = series
+    if is_number(p.get("points")) and float(p["points"]) >= 1:
+        out["points"] = int(p["points"])
+    if is_number(p.get("height")) and 40 <= float(p["height"]) <= 1200:
+        out["height"] = int(p["height"])
+    for k in ("axes", "legend"):
+        if k in p:
+            out[k] = bool(p[k])
+    xl = p.get("xLabels")
+    if isinstance(xl, list):
+        labels = [_norm_text(v) for v in xl[:240]]
+        labels = [v for v in labels if v]
+        if labels:
+            out["xLabels"] = labels
+    return out
+
+
+def _norm_area_chart_props(p):
+    if not isinstance(p, dict):
+        return None
+    out = {}
+    if _norm_chart_base(p, out) is None:
+        return None
+    curve = _norm_text(p.get("curve"))
+    if curve in _AREA_CURVES:
+        out["curve"] = curve
+    for k in ("stacked", "expanded"):
+        if k in p:
+            out[k] = bool(p[k])
+    return out
+
+
+def _norm_bar_status_item(s):
+    """Normalize one official `BarStatus {label, value?, tone?}` item.
+
+    KugisKiosk extension: `bind` resolves the value from the feed instead of
+    a static `value` (resolved in JS on every data tick).
+    """
+    if not isinstance(s, dict):
+        return None
+    label = _norm_text(s.get("label"))
+    if not label:
+        return None
+    out = {"label": label}
+    bind = _norm_text(s.get("bind"))
+    v = s.get("value")
+    if bind:
+        out["bind"] = bind
+    elif isinstance(v, str) and v.strip():
+        out["value"] = v.strip()
+    elif is_number(v):
+        out["value"] = v
+    else:
+        return None
+    tone = _norm_text(s.get("tone"))
+    if tone in ("amber", "red", "mint"):
+        out["tone"] = tone
+    return out
+
+
+def _norm_bar_chart_props(p):
+    if not isinstance(p, dict):
+        return None
+    out = {}
+    if _norm_chart_base(p, out) is None:
+        return None
+    hl = p.get("highlight")
+    if isinstance(hl, list):
+        idx = [int(v) for v in hl if is_number(v)]
+        if idx:
+            out["highlight"] = idx[:64]
+    for k in ("warn", "alert"):
+        if is_number(p.get(k)):
+            out[k] = float(p[k])
+    st = p.get("status")
+    if isinstance(st, list):
+        items = [s for s in (_norm_bar_status_item(x) for x in st[:8]) if s]
+        if items:
+            out["status"] = items
+    tags = p.get("tags")
+    if isinstance(tags, list):
+        t = [_norm_text(v) for v in tags[:12]]
+        t = [v for v in t if v]
+        if t:
+            out["tags"] = t
+    # spike / spikeScale are accepted for schema completeness, but the kiosk
+    # renders the calm resting scale; the slam animation is not reproduced.
+    if "spike" in p:
+        out["spike"] = bool(p["spike"])
+    if is_number(p.get("spikeScale")):
+        out["spikeScale"] = float(p["spikeScale"])
+    return out
+
+
+def _norm_line_chart_props(p):
+    if not isinstance(p, dict):
+        return None
+    out = {}
+    if _norm_chart_base(p, out) is None:
+        return None
+    if is_number(p.get("limit")):
+        out["limit"] = float(p["limit"])
+    al = p.get("alarm")
+    if isinstance(al, list):
+        a = [_norm_text(v) for v in al[:6]]
+        a = [v for v in a if v]
+        if a:
+            out["alarm"] = a
+    if is_number(p.get("ticks")) and float(p["ticks"]) >= 1:
+        out["ticks"] = int(p["ticks"])
+    if is_number(p.get("max")):
+        out["max"] = float(p["max"])
+    if "dots" in p:
+        out["dots"] = bool(p["dots"])
+    curve = _norm_text(p.get("curve"))
+    if curve in _AREA_CURVES:
+        out["curve"] = curve
+    return out
+
+
 _COMPONENT_VALIDATORS = {
     "progress": _norm_progress_props,
     "meter": _norm_meter_props,
     "level-bars": _norm_level_bars_props,
-    # Phase 1/2 add: line-chart, bar-chart, area-chart, stat-tile, badge,
-    # waveform, … (one validator per slug; see registry index).
+    "area-chart": _norm_area_chart_props,
+    "bar-chart": _norm_bar_chart_props,
+    "line-chart": _norm_line_chart_props,
+    # Phase 1/2 add: stat-tile, badge, waveform, … (one validator per slug;
+    # see registry index).
 }
 
 

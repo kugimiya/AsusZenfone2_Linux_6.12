@@ -1,7 +1,7 @@
 # План: полная интеграция EVA-UI в KugisKiosk (WebView)
 
 > Статус: **Phase 0 реализован и проверен на устройстве**; Phase 1 начата
-> (Level Bars ✅); фазы 2–4 — план.
+> (Level Bars ✅, charts ✅); фазы 2–4 — план.
 > Дата: 2026-06-25 (сессия), rev.3 — 2026-12-13: Phase 0 закрыта (реестр 42/42,
 > экстрактор, валидаторы + дескрипторы progress/meter, DSL bind/tone_if, тесты);
 > зафиксирован и исправлен баг `bind` для history-массивов.
@@ -9,6 +9,13 @@
 > (per-column `bind`/`value`, threshold-линия + bad-колонки, segments/labels/box);
 > подготовлены CSS-экстракты charts/area-chart/waveform + registry
 > `eva-chart-styles.json` (заготовки для chart/waveform-компонентов).
+> rev.5 — 2026-12-13: **Charts** реализованы и проверены на устройстве:
+> `area-chart` (stacked/overlay, curve, axes/expanded), `bar-chart`
+> (warn/alert-пороги, highlight, status[].bind, tags), `line-chart`
+> (limit + alarm-box, ticks/max/dots). Ключевое расширение — `series[].path`
+> (киоск передаёт путь в фид, JS строит официальные `AreaDatum[]`);
+> интерактив official (hover/tooltip/ranges/spike-slam) не воспроизводится.
+> CSS charts/area-chart подключены через `<link>`; 156 юнит-тестов PASSED.
 > Цель: подключить **все 42 компонента** библиотеки
 > 弐拾六EVA-UI (<https://www.ff.bio/ui/evangelion>) в web-режим KugisKiosk
 > с поддержкой **всех их пропсов**, настраиваемых из YAML (`web_layout:`).
@@ -92,9 +99,9 @@ input, O = overlay/triggered); **data-bind** — нужно ли привязы�
 ### Telemetry (17) — ядро ценности киоска
 | # | Компонент (ru / jp) | slug | Int. | data-bind | Статус |
 |---|---|---|---|---|---|
-| 05 | Area Chart / 面積図 | `area-chart` | P | да (ряды) | — |
-| 06 | Bar Chart / 棒図 | `bar-chart` | P | да | — |
-| 07 | Line Chart / 線図 | `line-chart` | P | да (ряды) | частично (`graphs`) |
+| 05 | Area Chart / 面積図 | `area-chart` | P | да (ряды) | ✅ rev.5 |
+| 06 | Bar Chart / 棒図 | `bar-chart` | P | да | ✅ rev.5 |
+| 07 | Line Chart / 線図 | `line-chart` | P | да (ряды) | ✅ rev.5 (ранее частично `graphs`) |
 | 08 | Hex Field / 六角場 | `hex-field` | P | да (сетка) | — |
 | 14 | Connectors / 神経接続 | `connectors` | P | да | — |
 | 15 | Countdown / 活動限界 | `countdown` | P | да (время) | — |
@@ -281,7 +288,9 @@ CSS EVA-UI. Registry-TSX служит **спецификацией** DOM-стр�
 - Display (пассивные): Badge, Card; Status Plate и Alert сделать
   конфигурируемыми (сейчас захардкожены). Интерактивный Display
   (Accordion, Collapsible) — перенесён в Phase 2.
-- Telemetry (все пассивные): Area/Bar/Line Chart (обобщить текущий `drawGraph`),
+- Telemetry (все пассивные): **Area/Bar/Line Chart ✅** (rev.5 — новые
+  JS-дескрипторы поверх CSS-экстрактов, `series[].path` → официальные ряды;
+  `drawGraph` оставлен для секции `graphs`),
   Hex Field, Connectors, Countdown, Logic Flow, Waveform, **Level Bars ✅**
   (per-column `bind`/`value`, `threshold` + safety-line, bad-колонки,
   `segments`/`labels`/`box`; проверен на устройстве), Phase Plot, Scope,
@@ -391,7 +400,11 @@ stat-tile:
    анализ); по пути найден и исправлен баг `bind` для history-массивов.
 5. ✅ README: раздел «EVA-UI components» + матрицы пропсов progress/meter.
 
-> Phase 0 закрыта. Следующий шаг — **Phase 1** (пассивные Telemetry + Display):
-> на каждый slug — валидатор `_norm_<slug>_props` в `kugikiosk.py` + пара
-> `build`/`update` в таблице `COMPONENTS` в `index.html`, по образцу
-> progress/meter; пропсы брать из `web/registry/index.json` (спеки RICH).
+> Phase 0 закрыта; в Phase 1 закрыты **Level Bars** (rev.4) и **Charts**
+> (rev.5). Следующие шаги Phase 1 — по образцу графиков (`_norm_<slug>_props`
+> + пара `build`/`update` (+`resolve`) в `COMPONENTS`, CSS через `<link>`,
+> юнит-тесты слайс+шим, деплой/верификация/коммит): **Waveform** →
+> Scope/Phase Plot/Offset Strips → Countdown → Hex Field/Connectors →
+> Display-группа (stat-tile, badge, card, table, alert, status-plate) →
+> Phase 2 (inputs + accordion/collapsible). SPEK-TSX лежат в `/tmp/eva-specs/`
+> (извлечены из `web/registry/*.json`, `files[].content`).

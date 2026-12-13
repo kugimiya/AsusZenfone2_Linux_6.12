@@ -161,6 +161,12 @@ web_layout:
         - {component: meter, props: {label: CPU LOAD, bind: history.cpu, min: 0, max: 100, low: 30, high: 80, segments: 10, showValue: true}}
         # multi-column level bars: columns below the threshold light up red
         - {component: level-bars, props: {label: SYSTEM LEVELS, threshold: 30, thresholdLabel: MIN 30%, segments: 10, columns: [{label: GPU, bind: history.gpu_util}, {label: CPU, bind: history.cpu, max: 100}]}}
+        # stacked area chart: two history series share one Y axis
+        - {component: area-chart, props: {title: LOAD, series: [{path: history.gpu_util, label: GPU, tone: amber}, {path: history.cpu, label: CPU, tone: blue}], stacked: true, axes: true, height: 130}}
+        # bar chart: last 12 tok/s samples, warn/alert bands, live status readout
+        - {component: bar-chart, props: {title: TOK/S, series: [{path: history.tok_s, label: TOK/S}], points: 12, highlight: [11], warn: 30, alert: 38, height: 130, status: [{label: NOW, bind: hardware.tok_s}]}}
+        # line chart with a red limit line and an alarm box
+        - {component: line-chart, props: {title: GPU TRACE, titleJp: スコープ, series: [{path: history.gpu_util, label: GPU}], limit: 90, alarm: [OVERLOAD], height: 130, legend: true}}
 ```
 
 | Item key | Meaning |
@@ -184,8 +190,9 @@ validates the structure, it never evaluates `bind`/`tone_if`:
 
 #### Catalog
 
-Ships so far: `progress` + `meter` (Phase 0) and `level-bars` (Phase 1);
-charts, tiles and the rest land in later phases.
+Ships so far: `progress` + `meter` (Phase 0), `level-bars` and the chart
+family `area-chart` / `bar-chart` / `line-chart` (Phase 1); tiles and the rest
+land in later phases.
 
 **`progress`** — a linear gauge (`EvaProgress`):
 
@@ -239,6 +246,63 @@ static values only): the same rules as progress/meter — a `history.*` array
 collapses to its newest sample. Column `tone`: `amber`/`grey` tint that column,
 `red` forces the bad (red) look, omitted → mint, or red when below `threshold`.
 
+**Charts** — `area-chart`, `bar-chart`, `line-chart` (`EvaAreaChart` /
+`EvaBarChart` / `EvaLineChart`, ported from the registry TSX to vanilla JS).
+All three take a KugisKiosk `series:` list instead of the official static
+`data:` arrays — each series names a feed path and the page builds the official
+datum rows on every tick:
+
+| Series key | Meaning |
+| --- | --- |
+| `path` | **required** — dotted feed path; a `history.*` array feeds the chart sample by sample, a scalar becomes a single point |
+| `key` | optional datum key (default: last path segment) |
+| `label` | legend / tooltip text (default: derived from `key`) |
+| `tone` | per-component tone name (see each chart below); omitted → the component's default palette order |
+
+Shared chart props: `title`, `titleJp` (`title_jp`/`titlejp` also accepted),
+`description`, `legend` (bool), `height` (40–1200 px, default 110–130 per
+component), `series` (1–8 entries). The kiosk is passive: the official
+hover cursor, tooltip and range buttons are **not** reproduced — only the
+static geometry and passive states.
+
+**`area-chart`** — stacked/filled area chart:
+
+| Prop | Values |
+| --- | --- |
+| `series` | see above; `tone`: `amber` \| `red` \| `blue` \| `mint` \| `grey` (default order amber→red→blue→mint→grey) |
+| `curve` | `natural` \| `linear` \| `step` (default `natural`) |
+| `stacked` | bool — stack series on one baseline (default false → overlay) |
+| `axes` | bool — draw the grid/axes card frame (default false) |
+| `expanded` | bool — percent-tick mode (official `expanded` rendering) |
+
+**`bar-chart`** — shadcn-style bars over the original energy plate:
+
+| Prop | Values |
+| --- | --- |
+| `series` | see above; `tone`: `mint` \| `blue` \| `amber` \| `red` (default order) |
+| `points` | int — show only the last N history samples (default: all) |
+| `highlight` | list of column indexes to capsule-mark (≤ 64) |
+| `warn`, `alert` | number — bars at/above `warn` turn amber, at/above `alert` red |
+| `status` | list (≤ 8) of `{label, value? \| bind?, tone?}` side readouts; `bind` re-resolves from the feed each tick; `tone`: `amber` \| `red` \| `mint` |
+| `tags` | list (≤ 12) of caption tags |
+| `spike`, `spikeScale` | accepted for spec completeness; the slam animation is **not** reproduced (static resting scale) |
+
+**`line-chart`** — scope-style trace with a limit line:
+
+| Prop | Values |
+| --- | --- |
+| `series` | see above; `tone`: `amber` \| `mint` \| `blue` \| `red` (default order) |
+| `curve` | `natural` \| `step` \| `linear` (default `natural`) |
+| `limit` | number — dashed red limit line |
+| `alarm` | list (≤ 6) of captions; a red alarm box appears while any sample ≥ `limit` |
+| `ticks` | int ≥ 1 — Y ticks (default 6) |
+| `max` | number — force the Y maximum (default: auto `niceMax`) |
+| `dots` | bool — point dots on samples |
+
+If the stacked content exceeds the viewport, flexible sections (the `graphs`
+canvas) shrink first — chart cards keep their configured height, so balance the
+config to the screen.
+
 Install the web engine (one-time):
 
 ```sh
@@ -247,9 +311,10 @@ sudo apk add webkit2gtk-6.0 font-barlow font-share-tech-mono-nerd
 
 `web/css/` holds the EVA-UI stylesheets pulled from the registry: the linked
 core (`evangelion.css`, `evangelion-themes.css`, `evangelion-meter.css`,
-`evangelion-sync.css`) plus extracts staged for upcoming components
-(`evangelion-charts.css`, `evangelion-area-chart.css`,
-`evangelion-waveform.css`); re-extract them if the kit is updated.
+`evangelion-sync.css`) plus the chart extracts now linked as well
+(`evangelion-charts.css`, `evangelion-area-chart.css`); `evangelion-waveform.css`
+is staged for the upcoming waveform component. Re-extract them if the kit is
+updated.
 
 ### Layout blocks
 
