@@ -417,6 +417,7 @@ def _row_to_text(row) -> str:
 # actually colours the value. (An earlier generic vocabulary here — info/warning/
 # critical/success — was silently dropped: the CSS has no such selectors.)
 _WEB_TONES = ("default", "ok", "warn", "alert")
+_STATUS_TONES = ("neutral", "ok", "warn", "alert")   # EvaStatusTone (status-plate)
 
 
 def _clamp_cols(val, default):
@@ -1353,6 +1354,86 @@ def _norm_connectors_props(p):
     return out
 
 
+def _norm_stat_tile_props(p):
+    """Validate EvaStatTile props; None if p is not a map.
+
+    `label`/`labelJp`/`unit`/`caption` are text, `value` a static number or
+    string, `tone` an EvaStatTone. `bind` (feed → value) and `tone_if` are
+    KugisKiosk extensions resolved inside the page.
+    """
+    if not isinstance(p, dict):
+        return None
+    out = {}
+    label = _norm_text(p.get("label"))
+    if label:
+        out["label"] = label
+    label_jp = (_norm_text(p.get("labelJp")) or _norm_text(p.get("label_jp"))
+                or _norm_text(p.get("labeljp")))
+    if label_jp:
+        out["labelJp"] = label_jp
+    v = p.get("value")
+    if is_number(v):
+        out["value"] = float(v)
+    elif isinstance(v, str) and v.strip():
+        out["value"] = v.strip()
+    unit = _norm_text(p.get("unit"))
+    if unit:
+        out["unit"] = unit
+    if "caption" in p and isinstance(p["caption"], str):
+        out["caption"] = p["caption"].strip()
+    tone = _norm_text(p.get("tone"))
+    if tone in _WEB_TONES:
+        out["tone"] = tone
+    bind = _norm_text(p.get("bind"))
+    if bind:
+        out["bind"] = bind
+    tif = _norm_tone_if(p.get("tone_if"))
+    if tif:
+        out["tone_if"] = tif
+    aria = (_norm_text(p.get("ariaLabel")) or _norm_text(p.get("aria_label"))
+            or _norm_text(p.get("arialabel")))
+    if aria:
+        out["ariaLabel"] = aria
+    return out
+
+
+def _norm_status_plate_props(p):
+    """Validate EvaStatusPlate props; None if p is not a map.
+
+    `tone` is an EvaStatusTone, `label` text (null hides it, absent uses the
+    default word for the tone), `labelJp` accent text, `live` toggles
+    role="status"/aria-live. `tone_if` is a KugisKiosk extension.
+    """
+    if not isinstance(p, dict):
+        return None
+    out = {}
+    tone = _norm_text(p.get("tone"))
+    if tone in _STATUS_TONES:
+        out["tone"] = tone
+    if "label" in p:
+        lab = p["label"]
+        if lab is None:
+            out["label"] = None
+        elif isinstance(lab, str):
+            out["label"] = lab.strip()
+        elif is_number(lab):
+            out["label"] = lab
+    label_jp = (_norm_text(p.get("labelJp")) or _norm_text(p.get("label_jp"))
+                or _norm_text(p.get("labeljp")))
+    if label_jp:
+        out["labelJp"] = label_jp
+    if "live" in p:
+        out["live"] = bool(p["live"])
+    tif = _norm_tone_if(p.get("tone_if"))
+    if tif:
+        out["tone_if"] = tif
+    aria = (_norm_text(p.get("ariaLabel")) or _norm_text(p.get("aria_label"))
+            or _norm_text(p.get("arialabel")))
+    if aria:
+        out["ariaLabel"] = aria
+    return out
+
+
 _COMPONENT_VALIDATORS = {
     "progress": _norm_progress_props,
     "meter": _norm_meter_props,
@@ -1367,7 +1448,9 @@ _COMPONENT_VALIDATORS = {
     "countdown": _norm_countdown_props,
     "hex-field": _norm_hex_field_props,
     "connectors": _norm_connectors_props,
-    # Phase 1/2 add: stat-tile, badge, … (one validator per slug; see
+    "stat-tile": _norm_stat_tile_props,
+    "status-plate": _norm_status_plate_props,
+    # Phase 1/2 add: badge, card, table, alert, … (one validator per slug; see
     # registry index).
 }
 

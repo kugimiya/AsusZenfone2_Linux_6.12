@@ -179,6 +179,10 @@ web_layout:
         - {component: hex-field, props: {mode: operation, bind: hardware.gpu_util, nameplate: "Z00E // A.T. FIELD", title: OPERATION, tags: [{code: TOK, label: "tok/s"}], alarm: {word: STABLE}, height: 420}}
         # nerve-connector wall: a static seated/severed status surface
         - {component: connectors, props: {level: critical}}
+        # stat tile: label + big value + unit, tone driven by the feed
+        - {component: stat-tile, props: {label: GPU UTIL, labelJp: ユーティリティ, bind: hardware.gpu_util, unit: "%", tone_if: {path: hardware.gpu_util, op: ">", value: 90, tone: alert}}}
+        # status plate: compact badge — default word per tone, or an explicit label
+        - {component: status-plate, props: {tone: ok, labelJp: 同期}}
 ```
 
 | Item key | Meaning |
@@ -204,8 +208,8 @@ validates the structure, it never evaluates `bind`/`tone_if`:
 
 Ships so far: `progress` + `meter` (Phase 0), `level-bars`, the chart family
 `area-chart` / `bar-chart` / `line-chart`, `waveform`, `scope`, `phase-plot`,
-`offset-strips`, `countdown`, `hex-field` and `connectors` (Phase 1); tiles and
-the rest land in later phases.
+`offset-strips`, `countdown`, `hex-field`, `connectors`, `stat-tile` and
+`status-plate` (Phase 1); the input and overlay groups land in later phases.
 
 **`progress`** — a linear gauge (`EvaProgress`):
 
@@ -481,6 +485,42 @@ it scales as one drawing and scrolls sideways inside its wrapper. `level` maps
 to the official `connectorsPreset` (standby seats all 95 connectors, berserk the
 fewest); `value` takes an explicit id list. The stylesheet is
 `evangelion-connectors.css`.
+
+**`stat-tile`** — single readout tile (`EvaStatTile`, DOM): a key label with an
+optional Japanese gloss, a big tabular value with a unit, and a muted caption
+line. The value resolves from `bind` (a feed path) or a static `value`; `tone`
+colours the value (`ok` mint, `warn` orange, `alert` red). Styled by the
+already-linked `evangelion-sync.css` — no extra stylesheet:
+
+| Prop | Values |
+| --- | --- |
+| `label` | text — key line (`.eu-sync-ro-k`) |
+| `labelJp` | text — Japanese gloss (any of `labelJp`/`label_jp`/`labeljp`) |
+| `value` | number or string — static value (overridden when `bind` is set) |
+| `unit` | text — small suffix next to the value |
+| `caption` | text — muted sub-line (`""` keeps its height with no text) |
+| `tone` | `default` \| `ok` \| `warn` \| `alert` (default `default`) |
+| `bind` | feed path — resolves the value (overrides `value`) |
+| `tone_if` | `{path, op, value, tone?}` — tone from the feed |
+| `ariaLabel` | text (any of `ariaLabel`/`aria_label`/`arialabel`) |
+
+**`status-plate`** — compact status badge (`EvaStatusPlate`, DOM): an outlined
+(filled when `alert`) plate with a status word. With no `label` it prints the
+default word for the tone (`STANDBY` / `NOMINAL` / `WARNING` / `ALERT`);
+`label: null` hides the text; an explicit `label` overrides. `tone` uses the
+`EvaStatusTone` set (`neutral`/`ok`/`warn`/`alert` — note `default` is *not*
+valid here, unlike `stat-tile`). The badge is kept content-sized
+(`justify-self: start`) so the grid does not stretch it into a full-width bar.
+Also styled by `evangelion-sync.css`:
+
+| Prop | Values |
+| --- | --- |
+| `tone` | `neutral` \| `ok` \| `warn` \| `alert` (default `neutral`) |
+| `label` | text/number, or `null` to hide — overrides the default word |
+| `labelJp` | text — Japanese gloss (any of `labelJp`/`label_jp`/`labeljp`) |
+| `live` | bool — `role="status"` + `aria-live="polite"` (default true) |
+| `tone_if` | `{path, op, value, tone?}` — tone from the feed |
+| `ariaLabel` | text (any of `ariaLabel`/`aria_label`/`arialabel`) |
 
 If the stacked content exceeds the viewport, flexible sections (the `graphs`
 canvas) shrink first — chart cards keep their configured height, so balance the

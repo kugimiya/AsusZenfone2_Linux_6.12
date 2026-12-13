@@ -92,6 +92,21 @@
 > disabled-кнопки. Chrome-тумблы: `traces`/`borderLine`/`absoluteLines`/`labels`/
 > `variant` (slab/coupling). CSS `evangelion-connectors.css` (новый `<link>` +
 > деплой); 131 юнит-тест PASSED (44 Py + 87 JS).
+> rev.13 — 2026-12-13: **Stat Tile** + **Status Plate** реализованы и проверены
+> на устройстве (Display-группа, Phase 1). `EvaStatTile` — DOM-плитка показания:
+> label + японская пометка (`labelJp`) + крупное табличное значение + unit +
+> caption; значение резолвится из `bind` (путь фида) или статического `value`;
+> `tone` красит значение (`ok` mint / `warn` orange / `alert` red). `EvaStatusPlate`
+> — компактный badge: без `label` печатает дефолтное слово по тону (STANDBY /
+> NOMINAL / WARNING / ALERT), `label: null` прячет текст, явный `label`
+> переопределяет; тон — `EvaStatusTone` (neutral/ok/warn/alert, **без** `default`,
+> в отличие от stat-tile). Badge удерживается компактным (`justify-self: start`) —
+> иначе grid блочифицирует inline-block и растягивает в полноширинную полосу
+> (поймано при живой верификации и починено). Оба — чистый DOM (без canvas/rAF),
+> резолв через дефолтный `resolveComponentData`, CSS — уже подключённый
+> `evangelion-sync.css` (новый `<link>` не нужен); 86 юнит-тестов PASSED
+> (34 Py + 52 JS), живая верификация кадра (mint-значение, orange label,
+> компактный red badge).
 > Цель: подключить **все 42 компонента** библиотеки
 > 弐拾六EVA-UI (<https://www.ff.bio/ui/evangelion>) в web-режим KugisKiosk
 > с поддержкой **всех их пропсов**, настраиваемых из YAML (`web_layout:`).
@@ -169,8 +184,8 @@ input, O = overlay/triggered); **data-bind** — нужно ли привязы�
 | 09 | Badge / 識別標章 | `badge` | P | да | — |
 | 11 | Card / 表示盤 | `card` | P | да (обёртка) | — |
 | 13 | Collapsible / 機密開示 | `collapsible` | I | нет | — |
-| 31 | Stat Tile / 数値 | `stat-tile` | P | **да** | **есть** (`readouts`) |
-| 32 | Status Plate / 状態 | `status-plate` | P | да | **есть** (шапка) |
+| 31 | Stat Tile / 数値 | `stat-tile` | P | **да** | ✅ rev.13 |
+| 32 | Status Plate / 状態 | `status-plate` | P | да | ✅ rev.13 |
 
 ### Telemetry (17) — ядро ценности киоска
 | # | Компонент (ru / jp) | slug | Int. | data-bind | Статус |
@@ -361,9 +376,12 @@ CSS EVA-UI. Registry-TSX служит **спецификацией** DOM-стр�
   строка в таблице дескрипторов + валидатор, а не новый фреймворк.
 
 ### Phase 1 — Telemetry + пассивный Display (~19 новых сущностей)
-- Display (пассивные): Badge, Card; Status Plate и Alert сделать
-  конфигурируемыми (сейчас захардкожены). Интерактивный Display
-  (Accordion, Collapsible) — перенесён в Phase 2.
+- Display (пассивные): **Stat Tile ✅** + **Status Plate ✅** (rev.13 — DOM-плитки,
+  `bind`/`value`/`tone`/`tone_if`, уже подключённый `evangelion-sync.css`; badge
+  удерживается компактным через `justify-self: start`). Badge, Card, Table, Alert
+  — пустые стабы в реестре (`files: {}`), официальной спеки нет → вне объёма до
+  появления спеки. Интерактивный Display (Accordion, Collapsible) — перенесён в
+  Phase 2.
 - Telemetry (все пассивные): **Area/Bar/Line Chart ✅** (rev.5 — новые
   JS-дескрипторы поверх CSS-экстрактов, `series[].path` → официальные ряды;
   `drawGraph` оставлен для секции `graphs`),
@@ -487,11 +505,13 @@ stat-tile:
 
 > Phase 0 закрыта; в Phase 1 закрыты **Level Bars** (rev.4), **Charts**
 > (rev.5), **Waveform** (rev.6), **Scope** (rev.7), **Phase Plot** (rev.8),
-> **Offset Strips** (rev.9), **Countdown** (rev.10), **Hex Field** (rev.11)
-> и **Connectors** (rev.12).
-> Следующие шаги Phase 1 — по образцу существующих компонентов
+> **Offset Strips** (rev.9), **Countdown** (rev.10), **Hex Field** (rev.11),
+> **Connectors** (rev.12) и **Stat Tile + Status Plate** (rev.13).
+> Оставшиеся Display-сущности (badge, card, table, alert) — пустые стабы
+> реестра (`files: {}`), вне объёма до появления официальных спек.
+> Следующие шаги — по образцу существующих компонентов
 > (`_norm_<slug>_props` + пара `build`/`update` (+`resolve`) в `COMPONENTS`,
 > CSS через `<link>`, юнит-тесты слайс+шим, деплой/верификация/коммит):
-> Display-группа (stat-tile, badge, card, table, alert, status-plate) →
-> Phase 2 (inputs + accordion/collapsible). SPEK-TSX лежат в `/tmp/eva-specs/`
+> Phase 2 (inputs + accordion/collapsible, reverse-канал через `kugi`-
+> postMessage). SPEK-TSX лежат в `/tmp/eva-specs/`
 > (извлечены из `web/registry/*.json`, `files[].content`).

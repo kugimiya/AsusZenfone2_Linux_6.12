@@ -1858,6 +1858,9 @@ function cbBuildWiring() {
 }
 const CB_WIRING = cbBuildWiring();
 
+// EvaStatusPlate default label words per tone (official DEFAULT_LABEL).
+const STATUS_DEFAULT_LABEL = { neutral: "STANDBY", ok: "NOMINAL", warn: "WARNING", alert: "ALERT" };
+
 const COMPONENTS = {
   progress: {
     build(spec) {
@@ -3040,6 +3043,96 @@ const COMPONENTS = {
         btn.setAttribute("aria-pressed", on ? "true" : "false");
         btn.setAttribute("aria-label", `${bar.code} ${on ? "seated" : "severed"}`);
       }
+    },
+  },
+
+  // --- Display: stat tile + status plate (EvaStatTile / EvaStatusPlate) ------
+  // Both reuse the already-linked evangelion-sync.css (.eu-sync-ro / .eu-sync-
+  // plate). Pure readouts: no canvas, no rAF. `bind`/`tone_if` resolve through
+  // the default resolveComponentData ({value, tone}).
+  "stat-tile": {
+    build(spec) {
+      const p = (spec && spec.props) || {};
+      const root = el("div", "eu-sync-ro eu-sync-part");
+      root.dataset.tone = p.tone || "default";
+      if (p.ariaLabel) root.setAttribute("aria-label", p.ariaLabel);
+      const inst = { spec, root };
+      if (p.label != null || p.labelJp != null) {
+        const k = el("span", "eu-sync-ro-k");
+        if (p.label != null) k.appendChild(document.createTextNode(String(p.label)));
+        if (p.labelJp != null) {
+          if (p.label != null) k.appendChild(document.createTextNode(" "));
+          k.appendChild(el("i", null, String(p.labelJp)));
+        }
+        root.appendChild(k);
+      }
+      if (p.bind != null || p.value != null || p.unit != null) {
+        const v = el("span", "eu-sync-ro-v");
+        v.dataset.bloom = "text";
+        inst.bEl = el("b", null, "");
+        v.appendChild(inst.bEl);
+        if (p.unit != null) {
+          inst.smallEl = el("small", null, String(p.unit));
+          v.appendChild(inst.smallEl);
+        }
+        root.appendChild(v);
+      }
+      if (p.caption != null) {
+        root.appendChild(el("span", "eu-sync-ro-sub", String(p.caption)));
+      }
+      root._stat = inst;
+      return root;
+    },
+    update(root, spec, data) {
+      const inst = root._stat;
+      if (!inst) return;
+      inst.spec = spec;
+      const p = (spec && spec.props) || {};
+      root.dataset.tone = (data && data.tone) || p.tone || "default";
+      if (inst.bEl) {
+        const val = data && data.value;
+        inst.bEl.textContent = val != null ? String(val) : "";
+      }
+    },
+  },
+
+  "status-plate": {
+    build(spec) {
+      const p = (spec && spec.props) || {};
+      const root = el("div", "eu-sync-plate eu-sync-part");
+      root.dataset.tone = p.tone || "neutral";
+      // official badge is inline-block (compact); as a grid item it would be
+      // blockified and stretched to the full column — keep it content-sized.
+      root.style.justifySelf = "start";
+      if (p.live !== false) {
+        root.setAttribute("role", "status");
+        root.setAttribute("aria-live", "polite");
+      }
+      if (p.ariaLabel) root.setAttribute("aria-label", p.ariaLabel);
+      const inst = { spec, root };
+      inst.textNode = document.createTextNode("");
+      root.appendChild(inst.textNode);
+      if (p.labelJp != null) {
+        inst.spaceNode = document.createTextNode("");
+        root.appendChild(inst.spaceNode);
+        root.appendChild(el("i", null, String(p.labelJp)));
+      }
+      root._plate = inst;
+      return root;
+    },
+    update(root, spec, data) {
+      const inst = root._plate;
+      if (!inst) return;
+      inst.spec = spec;
+      const p = (spec && spec.props) || {};
+      const tone = (data && data.tone) || p.tone || "neutral";
+      root.dataset.tone = tone;
+      let text;
+      if (p.label === null) text = "";
+      else if (p.label === undefined) text = STATUS_DEFAULT_LABEL[tone] || "";
+      else text = String(p.label);
+      inst.textNode.data = text;
+      if (inst.spaceNode) inst.spaceNode.data = text ? " " : "";
     },
   },
 };
