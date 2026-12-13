@@ -169,6 +169,8 @@ web_layout:
         - {component: line-chart, props: {title: GPU TRACE, titleJp: スコープ, series: [{path: history.gpu_util, label: GPU}], limit: 90, alarm: [OVERLOAD], height: 130, legend: true}}
         # sync scope: feed traces over the static reference, alarm plate over the limit
         - {component: scope, props: {series: [{path: history.gpu_util}, {path: hardware.tok_s}], limit: 50, caption: GPU TRACE, alarm: OVER LIMIT, height: 200}}
+        # phase convergence: one fan row per channel over a signed ±range scale
+        - {component: phase-plot, props: {series: [{path: history.cpu}, {path: history.tok_s}], threshold: 30, range: 180, caption: CHANNEL FAN, height: 220}}
 ```
 
 | Item key | Meaning |
@@ -193,8 +195,8 @@ validates the structure, it never evaluates `bind`/`tone_if`:
 #### Catalog
 
 Ships so far: `progress` + `meter` (Phase 0), `level-bars`, the chart family
-`area-chart` / `bar-chart` / `line-chart`, `waveform` and `scope` (Phase 1);
-tiles and the rest land in later phases.
+`area-chart` / `bar-chart` / `line-chart`, `waveform`, `scope` and `phase-plot`
+(Phase 1); tiles and the rest land in later phases.
 
 **`progress`** — a linear gauge (`EvaProgress`):
 
@@ -349,6 +351,26 @@ drives the alarm with `limit` — states reduce to *lock* / *out* (there is no
 drift state without a phase model). The alarm plate blinks per the official CSS
 animation; `prefers-reduced-motion` is respected by the kit's own stylesheet.
 Styling comes from the already-linked `evangelion-sync.css` — no new CSS file.
+
+**`phase-plot`** — phase convergence (`EvaPhasePlot`, SVG `viewBox 470×266`):
+one fan row per channel — a flat lead that bends down to the channel's offset
+on a signed scale, over the official limit band, axis and tick scale:
+
+| Prop | Values |
+| --- | --- |
+| `series` | **required** list (1–8) of `{path, key?, label?, tone?}` — each row is fed from its `path`: the newest sample is the signed offset (degrees), clamped to ±`range`; `null` samples hold, no data → centered (in phase) |
+| `range` | number > 0 (default 180) — the signed scale ±range; tick step follows the official 10/15/30 rule |
+| `threshold` | number > 0 (default 30) — the limit band edges; a row reads **out** (red fan + end square + red label) when `|offset| ≥ threshold` |
+| `caption`, `captionJp` | text (defaults `PHASE CONVERGENCE` / `位相収束`); `false` hides |
+| `unit` | text (default `OFFSET Δφ °`); `false` hides |
+| `showLabels`, `showScale`, `showLimit` | bool (all default true; snake/lower-case spellings accepted); hiding labels moves the fan lead to the frame edge |
+| `ariaLabel` | text (any of `ariaLabel`/`aria_label`/`arialabel`) |
+| `height` | 40–1200 px |
+
+Like the scope, the official component reads the sync-phase model that is not
+part of the registry, so states reduce to *lock* / *out* (no drift without a
+phase model); the row count, range and labels rebuild live on hot-reload.
+Styling comes from the already-linked `evangelion-sync.css`.
 
 If the stacked content exceeds the viewport, flexible sections (the `graphs`
 canvas) shrink first — chart cards keep their configured height, so balance the

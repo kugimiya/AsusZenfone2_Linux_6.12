@@ -35,6 +35,16 @@
 > ≥ limit → `data-state="out"` + плита); состояния сведены к lock/out (нет
 > drift без фазовой модели). CSS — уже подключённый `evangelion-sync.css`
 > (нового файла нет); 119 юнит-тестов PASSED (38 Py + 81 JS).
+> rev.8 — 2026-12-13: **Phase Plot** реализован и проверен на устройстве:
+> SVG-дескриптор `EvaPhasePlot` (viewBox 470×266 — веер-ряды «прямая → наклон
+> к оси», limit-полоса ±threshold с кромками, ось, тики по правилу шага
+> 10/15/30, шкала −range..+range, caption/unit). Sync-модель вне реестра →
+> каждый ряд кормится из `series[].path` (последний сэмпл = знаковый offset в
+> градусах, клампится в ±`range`; нет данных → по центру), состояние ряда
+> *out* при `|offset| ≥ threshold` (красный веер + концевой квадрат + подпись);
+> состояния сведены к lock/out. Пересборка рядов/тиков/полосы live при
+> hot-reload (число рядов, `range`, `showLabels`, `threshold`). CSS — уже
+> подключённый `evangelion-sync.css`; 134 юнит-теста PASSED (40 Py + 94 JS).
 > Цель: подключить **все 42 компонента** библиотеки
 > 弐拾六EVA-UI (<https://www.ff.bio/ui/evangelion>) в web-режим KugisKiosk
 > с поддержкой **всех их пропсов**, настраиваемых из YAML (`web_layout:`).
@@ -129,7 +139,7 @@ input, O = overlay/triggered); **data-bind** — нужно ли привязы�
 | 22 | Progress / 進捗棒 | `progress` | P | да (0..1) | — |
 | 23 | Meter / 計器 | `meter` | P | да | — |
 | 24 | Level Bars / 水位柱 | `level-bars` | P | да | — |
-| 33 | Phase Plot / 位相収束 | `phase-plot` | P | да (XY) | — |
+| 33 | Phase Plot / 位相収束 | `phase-plot` | P | да (XY) | ✅ rev.8 |
 | 34 | Scope / 基準波形 | `scope` | P | да | ✅ rev.7 |
 | 35 | Offset Strips / 偏差履歴 | `offset-strips` | P | да | — |
 | 36 | System Map / 系統図 | `system-map` | P | да (узлы) | — |
@@ -314,7 +324,8 @@ CSS EVA-UI. Registry-TSX служит **спецификацией** DOM-стр�
   canvas + rAF, скины из CSS-токенов, `readout.bind`), **Level Bars ✅**
   (per-column `bind`/`value`, `threshold` + safety-line, bad-колонки,
   `segments`/`labels`/`box`; проверен на устройстве), **Scope ✅** (rev.7 —
-  feed-трейсы поверх референса, `limit` → alarm-плита), Phase Plot,
+  feed-трейсы поверх референса, `limit` → alarm-плита), **Phase Plot ✅**
+  (rev.8 — веер-ряды из фида, `threshold`/`range`, live-пересборка),
   Offset Strips, System Map, Table, Topographic Map.
   (Progress и Meter ✅ уже реализованы в Phase 0 как пилоты фундамента.)
 - Приоритет внутри фазы — по запросу пользователя (сначала самые информативные).
@@ -422,11 +433,11 @@ stat-tile:
 5. ✅ README: раздел «EVA-UI components» + матрицы пропсов progress/meter.
 
 > Phase 0 закрыта; в Phase 1 закрыты **Level Bars** (rev.4), **Charts**
-> (rev.5), **Waveform** (rev.6) и **Scope** (rev.7). Следующие шаги Phase 1 —
-> по образцу существующих компонентов (`_norm_<slug>_props` + пара
-> `build`/`update` (+`resolve`) в `COMPONENTS`, CSS через `<link>`, юнит-тесты
-> слайс+шим, деплой/верификация/коммит): Phase Plot/Offset Strips →
-> Countdown → Hex Field/Connectors →
+> (rev.5), **Waveform** (rev.6), **Scope** (rev.7) и **Phase Plot** (rev.8).
+> Следующие шаги Phase 1 — по образцу существующих компонентов
+> (`_norm_<slug>_props` + пара `build`/`update` (+`resolve`) в `COMPONENTS`,
+> CSS через `<link>`, юнит-тесты слайс+шим, деплой/верификация/коммит):
+> Offset Strips → Countdown → Hex Field/Connectors →
 > Display-группа (stat-tile, badge, card, table, alert, status-plate) →
 > Phase 2 (inputs + accordion/collapsible). SPEK-TSX лежат в `/tmp/eva-specs/`
 > (извлечены из `web/registry/*.json`, `files[].content`).

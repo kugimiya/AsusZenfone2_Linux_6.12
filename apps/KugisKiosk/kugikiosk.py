@@ -1070,6 +1070,62 @@ def _norm_scope_props(p):
     return out
 
 
+def _norm_phase_plot_props(p):
+    """EvaPhasePlot props.
+
+    The official phase plot fans one row per sync channel over a signed scale
+    (the sync model is not part of the registry), so the kiosk feeds each row
+    from `series[].path`: the newest sample is the signed offset in degrees,
+    clamped to ±`range` (default 180). A row reads *out* when |offset| >=
+    `threshold` (default 30) — the limit band edges; states reduce to
+    lock/out (no drift without a phase model). `series` is required.
+    `caption`/`unit` accept `false` to hide the element.
+    """
+    if not isinstance(p, dict):
+        return None
+    out = {}
+    series = _norm_chart_series(p.get("series"))
+    if series is None:
+        return None
+    out["series"] = series
+    for key in ("caption", "unit"):
+        if key in p:
+            if p[key] is False:
+                out[key] = False
+            else:
+                v = _norm_text(p[key])
+                if v:
+                    out[key] = v
+    for key in ("captionJp", "caption_jp", "captionjp"):
+        v = _norm_text(p.get(key))
+        if v:
+            out["captionJp"] = v
+            break
+    for key in ("showLabels", "show_labels", "showlabels"):
+        if key in p:
+            out["showLabels"] = bool(p[key])
+            break
+    for key in ("showScale", "show_scale", "showscale"):
+        if key in p:
+            out["showScale"] = bool(p[key])
+            break
+    for key in ("showLimit", "show_limit", "showlimit"):
+        if key in p:
+            out["showLimit"] = bool(p[key])
+            break
+    for key in ("range",):
+        if is_number(p.get(key)) and float(p[key]) > 0:
+            out[key] = float(p[key])
+    if is_number(p.get("threshold")) and float(p["threshold"]) > 0:
+        out["threshold"] = float(p["threshold"])
+    aria = _norm_text(p.get("ariaLabel")) or _norm_text(p.get("aria_label")) or _norm_text(p.get("arialabel"))
+    if aria:
+        out["ariaLabel"] = aria
+    if is_number(p.get("height")):
+        out["height"] = max(40.0, min(1200.0, float(p["height"])))
+    return out
+
+
 _COMPONENT_VALIDATORS = {
     "progress": _norm_progress_props,
     "meter": _norm_meter_props,
@@ -1079,8 +1135,9 @@ _COMPONENT_VALIDATORS = {
     "line-chart": _norm_line_chart_props,
     "waveform": _norm_waveform_props,
     "scope": _norm_scope_props,
-    # Phase 1/2 add: stat-tile, badge, phase-plot, … (one validator per slug;
-    # see registry index).
+    "phase-plot": _norm_phase_plot_props,
+    # Phase 1/2 add: stat-tile, badge, offset-strips, … (one validator per
+    # slug; see registry index).
 }
 
 

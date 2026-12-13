@@ -1113,6 +1113,88 @@ function scopeLatest(arr) {
   return null;
 }
 
+// --- EVA-UI phase-plot: official geometry, feed-driven rows -------------------
+// EvaPhasePlot fans one row per channel over a signed ±range scale; the sync
+// model is not in the registry, so each row is fed from `series[].path`: the
+// newest sample is the signed offset (degrees), clamped to ±range. A row reads
+// *out* when |offset| >= threshold (the limit band edges). DOM, viewBox
+// 470x266, band/ticks/axis follow the official TSX 1:1; states reduce to
+// lock/out (no drift without a phase model).
+
+const PHASE_W = 470, PHASE_H = 266;
+const PH_FX0 = 16, PH_FX1 = 470, PH_AXIS = 226, PH_ROW0 = 38, PH_LEAD = 84;
+const phaseTickLabel = (n) => (n === 0 ? "0" : `${n}°`);
+const phaseFx = (deg, range) =>
+  (PH_FX0 + PH_FX1) / 2 + (Math.max(-range, Math.min(range, deg)) / range) * ((PH_FX1 - PH_FX0) / 2);
+// official tick step: range <= 60 -> 10, <= 120 -> 15, else 30
+function phaseTicks(range) {
+  const step = range <= 60 ? 10 : range <= 120 ? 15 : 30;
+  const out = [];
+  for (let v = -range; v <= range + 1e-9; v += step) {
+    const r = Math.round(v);
+    out.push({ v: r, major: r % (step * 2) === 0 });
+  }
+  return out;
+}
+
+// fan rows live between the limit band and the axis (official order)
+function phaseBuildRows(inst, spec) {
+  const p = spec.props || {};
+  const series = p.series || [];
+  const showLabels = p.showLabels !== false;
+  for (const r of inst.rows) r.g.parentNode && r.g.parentNode.removeChild(r.g);
+  inst.rows = series.map((s, k) => {
+    const g = svgEl("g", { "data-state": "lock" }, "eu-sync-fan-row");
+    let lbl = null;
+    if (showLabels) {
+      lbl = svgText(0, 0, s.label || s.key || `ch${k}`, "eu-sync-lbl");
+      g.appendChild(lbl);
+    }
+    const fan = svgEl("path", { "data-sync-fan": "" }, "eu-sync-fan");
+    g.appendChild(fan);
+    const end = svgEl("rect", { y: PH_AXIS - 3.5, width: 7, height: 7 }, "eu-sync-end");
+    g.appendChild(end);
+    inst.root.insertBefore(g, inst.axis);
+    return { g, lbl, fan, end };
+  });
+  inst.showLabels = showLabels;
+  inst.rowsN = series.length;
+}
+
+// limit band + its two edges, positioned for the current range/threshold
+function phasePositionBand(inst, range, threshold) {
+  if (!inst.band) return;
+  const x0 = phaseFx(-threshold, range), x1 = phaseFx(threshold, range);
+  inst.band.setAttribute("x", x0.toFixed(1));
+  inst.band.setAttribute("width", Math.max(0, x1 - x0).toFixed(1));
+  inst.limits[0].setAttribute("x1", x0.toFixed(1));
+  inst.limits[0].setAttribute("x2", x0.toFixed(1));
+  inst.limits[1].setAttribute("x1", x1.toFixed(1));
+  inst.limits[1].setAttribute("x2", x1.toFixed(1));
+}
+
+// ticks depend on `range`; rebuilt when it changes, kept before the unit label
+function phaseBuildTicks(inst, range) {
+  for (const g of inst.tickGs) g.parentNode && g.parentNode.removeChild(g);
+  inst.tickGs = [];
+  for (const tk of phaseTicks(range)) {
+    const g = svgEl("g", {});
+    const x = phaseFx(tk.v, range).toFixed(1);
+    const ln = svgEl("line", { x1: x, x2: x, y1: PH_AXIS, y2: PH_AXIS + (tk.v === 0 ? 10 : tk.major ? 7 : 4) }, "eu-sync-tick");
+    if (tk.major) ln.setAttribute("data-major", "");
+    if (tk.v === 0) ln.setAttribute("data-zero", "");
+    g.appendChild(ln);
+    if (tk.major) {
+      const t = svgText(x, PH_AXIS + 22, phaseTickLabel(tk.v), "eu-sync-num", "middle");
+      if (tk.v === 0) t.setAttribute("data-zero", "");
+      g.appendChild(t);
+    }
+    inst.root.insertBefore(g, inst.unitEl || null);
+    inst.tickGs.push(g);
+  }
+  inst.range = range;
+}
+
 const COMPONENTS = {
   progress: {
     build(spec) {
@@ -1842,6 +1924,90 @@ const COMPONENTS = {
           if (latest != null && latest >= p.limit) st = "out";
         }
         trace.setAttribute("data-state", st);
+        if (st === "out") anyOut = true;
+      });
+      root.setAttribute("data-state", anyOut ? "out" : "lock");
+    },
+  },
+
+  "phase-plot": {
+    build(spec) {
+      const p = spec.props || {};
+      const caption = p.caption === false ? null : (p.caption != null ? p.caption : "PHASE CONVERGENCE");
+      const captionJp = p.captionJp != null ? p.captionJp : "位相収束";
+      const unit = p.unit === false ? null : (p.unit != null ? p.unit : "OFFSET Δφ °");
+      const showLimit = p.showLimit !== false;
+      const range = p.range != null && p.range > 0 ? p.range : 180;
+      const threshold = p.threshold != null && p.threshold > 0 ? p.threshold : 30;
+      const nCh = (p.series || []).length;
+      const svg = svgEl("svg", {
+        viewBox: `0 0 ${PHASE_W} ${PHASE_H}`,
+        role: "img",
+        "aria-label": p.ariaLabel || `${caption || "Phase convergence"}: ${nCh} channels, limit ±${threshold} degrees`,
+        "data-bloom": "",
+        "data-state": "lock",
+      }, "eu-sync-svg eu-sync-part eu-sync-phase");
+      if (p.height != null) svg.style.height = p.height + "px";
+      const inst = { spec, root: svg, rows: [], tickGs: [], limits: [], band: null, axis: null, unitEl: null, range: null, threshold: null, showLabels: null, rowsN: -1 };
+      if (caption != null) {
+        const t = svgEl("text", { x: 0, y: 12 }, "eu-sync-cap");
+        t.textContent = caption;
+        if (captionJp) {
+          const jp = svgEl("tspan", {}, "eu-sync-cap-jp");
+          jp.textContent = " " + captionJp;
+          t.appendChild(jp);
+        }
+        svg.appendChild(t);
+      }
+      if (showLimit) {
+        inst.band = svgEl("rect", { y: PH_AXIS - 10, height: 10 }, "eu-sync-band");
+        svg.appendChild(inst.band);
+        for (let i = 0; i < 2; i++) {
+          const ln = svgEl("line", { y1: PH_AXIS - 10, y2: PH_AXIS + 6 }, "eu-sync-limit");
+          inst.limits.push(ln);
+          svg.appendChild(ln);
+        }
+        phasePositionBand(inst, range, threshold);
+      }
+      inst.axis = svgEl("line", { x1: PH_FX0, x2: PH_FX1, y1: PH_AXIS, y2: PH_AXIS }, "eu-sync-axis");
+      svg.appendChild(inst.axis);
+      phaseBuildRows(inst, spec);
+      if (p.showScale !== false) phaseBuildTicks(inst, range);
+      if (unit != null) {
+        inst.unitEl = svgText(PH_FX1, 12, unit, "eu-sync-unit", "end");
+        svg.appendChild(inst.unitEl);
+      }
+      svg._phase = inst;
+      return svg;
+    },
+    update(root, spec) {
+      const inst = root._phase;
+      if (!inst) return;
+      inst.spec = spec;
+      const p = spec.props || {};
+      const series = p.series || [];
+      const range = p.range != null && p.range > 0 ? p.range : 180;
+      const threshold = p.threshold != null && p.threshold > 0 ? p.threshold : 30;
+      const showLabels = p.showLabels !== false;
+      const n = series.length;
+      const pitch = n > 1 ? Math.min(24, 136 / (n - 1)) : 0;
+      const lead = showLabels ? PH_LEAD : PH_FX0;
+      if (n !== inst.rowsN || showLabels !== inst.showLabels) phaseBuildRows(inst, spec);
+      if (p.showScale !== false && range !== inst.range) phaseBuildTicks(inst, range);
+      phasePositionBand(inst, range, threshold);
+      let anyOut = false;
+      inst.rows.forEach((r, k) => {
+        const s = series[k] || {};
+        let v = scopeLatest(metricArray(s.path));
+        if (v == null) v = 0;  // no data: in phase (center)
+        const x = phaseFx(v, range);
+        const y = PH_ROW0 + k * pitch;
+        const bend = 150 + k * 6;
+        r.fan.setAttribute("d", `M${lead} ${y.toFixed(1)}H${bend}L${x.toFixed(1)} ${PH_AXIS}`);
+        r.end.setAttribute("x", (x - 3.5).toFixed(1));
+        if (r.lbl) r.lbl.setAttribute("y", (y + 4).toFixed(1));
+        const st = Math.abs(v) >= threshold ? "out" : "lock";
+        r.g.setAttribute("data-state", st);
         if (st === "out") anyOut = true;
       });
       root.setAttribute("data-state", anyOut ? "out" : "lock");
