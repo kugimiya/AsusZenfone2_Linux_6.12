@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="css/evangelion-area-chart.css">
 <link rel="stylesheet" href="css/evangelion-charts.css">
 <link rel="stylesheet" href="css/evangelion-waveform.css">
+<link rel="stylesheet" href="css/evangelion-hex-field.css">
 <style>
   /* ---- kiosk-specific layout on top of EVA-UI tokens ---- */
   html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; }
@@ -1396,6 +1397,319 @@ function cdSetDigits(inst, parts) {
   });
 }
 
+// --- hex-field: A.T. field hexagonal monitor (EvaHexField) ---------------------
+// FIELD_SKIN taken verbatim from the registry dependency theme.tsx (eva-ui.json).
+// The interactive pointer-glow / click-ripple effects and the WebGPU bloom
+// post-layer are not reproduced (the kiosk is passive, Adreno 306 has no
+// Vulkan); the canvas draws its own additive bloom in canvas 2D.
+const HEX_SKIN = {
+  original: {
+    spreadBg: "#050506", spreadWire: "rgba(132, 138, 150, 0.5)",
+    bg: ["#08051a", "#04080b", "#051408"],
+    wire: ["#2f3ac2", "#1f6192", "#1e8e62", "#2ac448"],
+    wireWidth: 1.05, wireAlpha: 0.72,
+    operation: ["rgba(244, 102, 42, 0.94)", "rgba(186, 58, 30, 0.72)", "rgba(96, 28, 18, 0.44)"],
+    breach: ["rgba(242, 50, 44, 0.95)", "rgba(164, 30, 26, 0.76)", "rgba(76, 17, 17, 0.5)"],
+    bloomOperation: ["244, 108, 42", 0.22], bloomBreach: ["235, 42, 34", 0.24],
+    rulerWidth: 1.5, rulerAlpha: 0.92, grille: [0.2, 0.1],
+  },
+  modern: {
+    spreadBg: "#18181b", spreadWire: "rgba(161, 161, 170, 0.32)",
+    bg: ["#18181b", "#18181b", "#18181b"],
+    wire: ["#5a69c4", "#4b58a8", "#3f4a8f", "#353f7a"],
+    wireWidth: 1, wireAlpha: 0.55,
+    operation: ["rgba(213, 180, 101, 0.96)", "rgba(224, 54, 28, 0.78)", "rgba(126, 31, 16, 0.55)"],
+    breach: ["rgba(224, 54, 28, 0.96)", "rgba(150, 38, 19, 0.82)", "rgba(84, 24, 12, 0.7)"],
+    bloomOperation: ["213, 180, 101", 0.08], bloomBreach: ["224, 54, 28", 0.12],
+    rulerWidth: 1, rulerAlpha: 0.9, grille: [0, 0],
+  },
+  mono: {
+    spreadBg: "#171717", spreadWire: "rgba(150, 150, 150, 0.4)",
+    bg: ["#171717", "#171717", "#171717"],
+    wire: ["#6a6a6a", "#5c5c5c", "#505050", "#464646"],
+    wireWidth: 1, wireAlpha: 0.7,
+    operation: ["rgba(240, 240, 240, 0.96)", "rgba(150, 150, 150, 0.78)", "rgba(78, 78, 78, 0.6)"],
+    breach: ["rgba(255, 255, 255, 0.98)", "rgba(170, 170, 170, 0.84)", "rgba(88, 88, 88, 0.7)"],
+    bloomOperation: ["255, 255, 255", 0.05], bloomBreach: ["255, 255, 255", 0.08],
+    rulerWidth: 1, rulerAlpha: 0.9, grille: [0, 0],
+  },
+};
+
+// value noise for the spread front (port of hex-field.tsx)
+const hexHash2 = (x, y) => {
+  let h = (x * 374761393 + y * 668265263) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+};
+const hexVnoise = (x, y) => {
+  const xi = Math.floor(x), yi = Math.floor(y);
+  const xf = x - xi, yf = y - yi;
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  const a = hexHash2(xi, yi), b = hexHash2(xi + 1, yi), c = hexHash2(xi, yi + 1), d = hexHash2(xi + 1, yi + 1);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+};
+const hexFbm = (x, y) => 0.55 * hexVnoise(x, y) + 0.3 * hexVnoise(x * 2.1 + 7.3, y * 2.1 - 3.1) + 0.15 * hexVnoise(x * 4.3 - 1.7, y * 4.3 + 5.9);
+const HEX_CURVES = {
+  linear: (t) => t,
+  exponential: (t) => (Math.pow(2, 6 * t) - 1) / 63,
+  logistic: (t) => { const f = (x) => 1 / (1 + Math.exp(-10 * (x - 0.5))); return (f(t) - f(0)) / (f(1) - f(0)); },
+  "ease-out": (t) => 1 - Math.pow(1 - t, 3),
+};
+const hexClamp01 = (v) => (Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0);
+const HEX_SPREAD_HOLD_S = 1.6;
+
+function hexDrawPath(ctx, cx, cy, r) {
+  ctx.beginPath();
+  for (let i = 0; i < 6; i++) {
+    const angle = (Math.PI / 3) * i - Math.PI / 2;
+    const px = cx + r * Math.cos(angle);
+    const py = cy + r * Math.sin(angle);
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+}
+
+// spread mode: a front grows from a seed until it covers the field
+function hexDrawSpread(inst, w, h, now, t, skin, p, reduced) {
+  const ctx = inst.ctx;
+  ctx.fillStyle = skin.spreadBg;
+  ctx.fillRect(0, 0, w, h);
+  const cols = Math.max(26, Math.min(64, Math.round(w / 10)));
+  const dx = w / cols;
+  const r = dx / Math.sqrt(3);
+  const dy = r * 1.5;
+  const rows = Math.ceil(h / dy) + 2;
+  const seedX = 0.62, seedY = 0.34;
+  const key = w + "x" + h;
+  if (!inst.spreadTable || inst.spreadTable.key !== key) {
+    const th = [];
+    for (let row = 0; row * dy <= h; row++) {
+      const xOff = row % 2 === 0 ? 0 : dx * 0.5;
+      for (let col = 0; col * dx + xOff <= w; col++) {
+        const nx = (col * dx + xOff) / w, ny = (row * dy) / h;
+        th.push(Math.hypot((nx - seedX) * 1.2, (ny - seedY) * 0.9) * 1.35 - (hexFbm(nx * 5, ny * 4) - 0.5) * 0.9);
+      }
+    }
+    inst.spreadTable = { key, sorted: Float32Array.from(th).sort() };
+  }
+  const sorted = inst.spreadTable.sorted;
+  const clock = inst.spread;
+  const dt = clock.last ? Math.min(0.1, (now - clock.last) * 0.001) : 0;
+  clock.last = now;
+  let reach;
+  if (p.spreadProgress !== undefined) {
+    reach = hexClamp01(p.spreadProgress);
+  } else if (reduced) {
+    reach = 1;
+  } else {
+    if (clock.t < 1) {
+      clock.t = Math.min(1, clock.t + dt / Math.max(0.1, p.spreadDuration || 8));
+    } else if (p.spreadLoop) {
+      clock.hold += dt;
+      if (clock.hold >= HEX_SPREAD_HOLD_S) { clock.t = 0; clock.hold = 0; }
+    }
+    const curve = HEX_CURVES[p.spreadCurve] || HEX_CURVES.linear;
+    reach = hexClamp01(curve(clock.t));
+  }
+  const cover = 0.006 + 0.994 * reach;
+  const reachD = sorted[Math.min(sorted.length - 1, Math.floor(cover * (sorted.length - 1)))] + 1e-4 + 0.3 * Math.pow(reach, 4);
+  ctx.lineWidth = 1;
+  for (let row = -1; row <= rows; row++) {
+    const y = row * dy;
+    const xOff = row % 2 === 0 ? 0 : dx * 0.5;
+    for (let col = -1; col <= cols + 1; col++) {
+      const x = col * dx + xOff;
+      const nx = x / w, ny = y / h;
+      const dist = Math.hypot((nx - seedX) * 1.2, (ny - seedY) * 0.9);
+      const n = hexFbm(nx * 5, ny * 4);
+      const e = reachD - dist * 1.35 + (n - 0.5) * 0.9;
+      if (e > 0) {
+        hexDrawPath(ctx, x, y, r * 0.9);
+        const k = hexHash2(col + 99, row + 7);
+        const boil = Math.floor(t * 9 + k * 5) % 7 === 0;
+        ctx.fillStyle = e > 0.22 && !boil ? skin.breach[0] : e > 0.08 ? skin.breach[1] : skin.breach[2];
+        ctx.fill();
+      }
+    }
+  }
+  ctx.strokeStyle = skin.spreadWire;
+  ctx.beginPath();
+  for (let row = -1; row <= rows; row++) {
+    const y = row * dy;
+    const xOff = row % 2 === 0 ? 0 : dx * 0.5;
+    for (let col = -1; col <= cols + 1; col++) {
+      const x = col * dx + xOff;
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI / 3) * i - Math.PI / 2;
+        const px = x + r * Math.cos(a), py = y + r * Math.sin(a);
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+    }
+  }
+  ctx.stroke();
+  ctx.fillStyle = "rgba(0, 0, 0, " + skin.grille[1] + ")";
+  for (let yy = 0; yy < h; yy += 3) ctx.fillRect(0, yy, w, 1);
+}
+
+function hexDraw(inst, now) {
+  const canvas = inst.canvas, ctx = inst.ctx;
+  if (!ctx) return;
+  const w = Math.max(200, Math.floor(canvas.clientWidth || 320));
+  const h = Math.max(180, Math.floor(canvas.clientHeight || 220));
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
+    canvas.width = Math.floor(w * dpr);
+    canvas.height = Math.floor(h * dpr);
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const p = inst.spec.props || {};
+  const reduced = inst.reducedMotion;
+  const t = reduced ? 0 : now * 0.001;
+  const skin = HEX_SKIN[wfCurrentTheme()] || HEX_SKIN.original;
+  const mode = p.mode || "operation";
+  let rawInt = p.intensity != null ? p.intensity : 74;
+  if (p.bind) { const v = metricScalar(p.bind); if (v != null) rawInt = Math.max(0, Math.min(100, v)); }
+  const strength = Math.max(0.15, Math.min(1, rawInt / 100));
+
+  if (mode === "spread") { hexDrawSpread(inst, w, h, now, t, skin, p, reduced); return; }
+
+  // 1. background gradient
+  const bgGrad = ctx.createLinearGradient(0, 0, 0, h);
+  bgGrad.addColorStop(0, skin.bg[0]);
+  bgGrad.addColorStop(0.42, skin.bg[1]);
+  bgGrad.addColorStop(1, skin.bg[2]);
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, w, h);
+
+  // 2. pointy-top hex lattice + energy fills
+  const cols = Math.max(14, Math.min(24, Math.round(w / 20)));
+  const dx = w / cols;
+  const r = dx / Math.sqrt(3);
+  const dy = r * 1.5;
+  const rows = Math.ceil(h / dy) + 2;
+  const wireGrad = ctx.createLinearGradient(0, 0, 0, h);
+  wireGrad.addColorStop(0, skin.wire[0]);
+  wireGrad.addColorStop(0.32, skin.wire[1]);
+  wireGrad.addColorStop(0.68, skin.wire[2]);
+  wireGrad.addColorStop(1, skin.wire[3]);
+
+  for (let row = -1; row <= rows; row++) {
+    const y = row * dy + r * 0.4;
+    const xOff = row % 2 === 0 ? 0 : dx * 0.5;
+    for (let col = -1; col <= cols + 1; col++) {
+      const x = col * dx + xOff;
+      const nx = x / w, ny = y / h;
+      let e = 0;
+      if (mode === "operation") {
+        const dist = Math.hypot((nx - 0.5) * 1.05, (ny - 0.43) * 1.05);
+        const pulse = 0.012 * Math.sin(t * 2.6 + nx * 6 + ny * 5);
+        const radius = 0.08 + strength * 0.065 + pulse;
+        e = Math.max(0, 1 - dist / radius);
+      } else {
+        const swayX = 0.018 * Math.sin(t * 1.4);
+        const swayY = 0.015 * Math.cos(t * 1.1);
+        const d1 = Math.hypot((nx - (0.43 + swayX)) * 1.15, (ny - (0.48 + swayY)) * 0.92);
+        const d2 = Math.hypot((nx - (0.37 - swayX * 0.6)) * 1.35, (ny - 0.30) * 1.15);
+        const d3 = Math.hypot((nx - (0.55 + swayX * 0.5)) * 1.15, (ny - 0.56) * 1.2);
+        const dSat = Math.hypot((nx - 0.77) * 1.25, (ny - 0.73) * 1.25);
+        const dScat = Math.hypot((nx - 0.16) * 1.5, (ny - 0.36) * 1.1);
+        const warp = 0.032 * Math.sin(nx * 14 + t * 1.8) * Math.cos(ny * 12 - t * 1.3);
+        const s = 0.68 + strength * 0.56;
+        const eMain = Math.max(1 - (d1 + warp) / (0.29 * s), 1 - (d2 + warp) / (0.22 * s), 1 - (d3 + warp) / (0.22 * s));
+        const eSat = (1 - dSat / (0.125 * s)) * 0.94;
+        const eScat = (1 - dScat / (0.12 * s)) * 0.38;
+        e = Math.max(0, eMain, eSat, eScat);
+      }
+      if (e > 0.08) {
+        hexDrawPath(ctx, x, y, r * 0.92);
+        if (mode === "operation") {
+          ctx.fillStyle = e > 0.68 ? skin.operation[0] : e > 0.36 ? skin.operation[1] : skin.operation[2];
+        } else {
+          ctx.fillStyle = e > 0.52 ? skin.breach[0] : e > 0.28 ? skin.breach[1] : skin.breach[2];
+        }
+        ctx.fill();
+      }
+    }
+  }
+
+  // 3. additive phosphor bloom (canvas 2D)
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  if (mode === "operation") {
+    const g = ctx.createRadialGradient(w * 0.5, h * 0.43, 4, w * 0.5, h * 0.43, w * 0.24);
+    g.addColorStop(0, "rgba(" + skin.bloomOperation[0] + ", " + skin.bloomOperation[1] + ")");
+    g.addColorStop(1, "rgba(" + skin.bloomOperation[0] + ", 0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+  } else {
+    const g = ctx.createRadialGradient(w * 0.44, h * 0.49, 8, w * 0.44, h * 0.49, w * 0.38);
+    g.addColorStop(0, "rgba(" + skin.bloomBreach[0] + ", " + skin.bloomBreach[1] + ")");
+    g.addColorStop(1, "rgba(" + skin.bloomBreach[0] + ", 0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+  }
+  ctx.restore();
+
+  // 4. wireframe
+  ctx.strokeStyle = wireGrad;
+  ctx.lineWidth = skin.wireWidth;
+  ctx.globalAlpha = skin.wireAlpha;
+  ctx.beginPath();
+  for (let row = -1; row <= rows; row++) {
+    const y = row * dy + r * 0.4;
+    const xOff = row % 2 === 0 ? 0 : dx * 0.5;
+    for (let col = -1; col <= cols + 1; col++) {
+      const x = col * dx + xOff;
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI / 3) * i - Math.PI / 2;
+        const px = x + r * Math.cos(a), py = y + r * Math.sin(a);
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+    }
+  }
+  ctx.stroke();
+
+  // 5. calibrated tick rulers
+  const leftX = Math.round(w * 0.026) + 0.5;
+  const rightX = Math.round(w * 0.974) - 0.5;
+  ctx.globalAlpha = skin.rulerAlpha;
+  ctx.lineWidth = skin.rulerWidth;
+  ctx.beginPath();
+  ctx.moveTo(leftX, 0); ctx.lineTo(leftX, h);
+  ctx.moveTo(rightX, 0); ctx.lineTo(rightX, h);
+  let idx = 0;
+  for (let y = 6; y < h - 4; y += 9) {
+    const len = idx % 5 === 0 ? 9 : 4.5;
+    ctx.moveTo(leftX, y); ctx.lineTo(leftX + len, y);
+    ctx.moveTo(rightX, y); ctx.lineTo(rightX - len, y);
+    idx++;
+  }
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+
+  // 6. CRT grille
+  ctx.fillStyle = "rgba(0, 0, 0, " + skin.grille[0] + ")";
+  for (let x = 0; x < w; x += 3) ctx.fillRect(x, 0, 1, h);
+  ctx.fillStyle = "rgba(0, 0, 0, " + skin.grille[1] + ")";
+  for (let y = 0; y < h; y += 3) ctx.fillRect(0, y, w, 1);
+}
+
+function hexKick(inst) {
+  if (inst.reducedMotion) { hexDraw(inst, performance.now()); return; }
+  if (inst.raf) return;
+  const loop = (now) => {
+    if (!inst.canvas.isConnected) { inst.raf = 0; return; }
+    hexDraw(inst, now);
+    inst.raf = requestAnimationFrame(loop);
+  };
+  inst.raf = requestAnimationFrame(loop);
+}
+
 const COMPONENTS = {
   progress: {
     build(spec) {
@@ -2360,6 +2674,102 @@ const COMPONENTS = {
       const parts = cdResolve(p);
       cdSetDigits(inst, parts);
       if (!p.ariaLabel) root.setAttribute("aria-label", `${parts.mins}:${parts.secs}.${parts.centis}`);
+    },
+  },
+  "hex-field": {
+    build(spec) {
+      const p = spec.props || {};
+      const mode = p.mode || "operation";
+      const wrap = el("div", "eu-atf");
+      wrap.dataset.mode = mode;
+      if (p.frame === false) wrap.dataset.frame = "none";
+      const showTop = p.bands === undefined || p.bands === true || p.bands === "top";
+      const showBot = p.bands === undefined || p.bands === true || p.bands === "bottom";
+      if (!(showTop && showBot)) wrap.dataset.bands = showTop ? "top" : (showBot ? "bottom" : "none");
+      if (p.height != null) wrap.style.height = p.height + "px";
+
+      if (showTop) {
+        const bandTop = el("div", "eu-atf-band eu-atf-band-top");
+        if (p.nameplate) {
+          const np = el("div", "eu-atf-nameplate");
+          np.appendChild(el("span", null, p.nameplate));
+          bandTop.appendChild(np);
+        } else {
+          bandTop.setAttribute("aria-hidden", "");
+        }
+        wrap.appendChild(bandTop);
+      }
+
+      const stage = el("div", "eu-atf-stage");
+      const canvas = el("canvas", "eu-atf-canvas");
+      canvas.setAttribute("data-bloom", "");
+      canvas.setAttribute("role", "img");
+      const rawInt = p.intensity != null ? p.intensity : 74;
+      canvas.setAttribute("aria-label", p.ariaLabel || ("Hex field, " + mode + ", " + Math.round(rawInt) + "%"));
+      stage.appendChild(canvas);
+
+      const overlayVisible = p.label !== false;
+      if (overlayVisible && ((p.tags && p.tags.length) || p.alarm)) {
+        const spread = el("div", "eu-atf-spread");
+        spread.setAttribute("aria-hidden", "");
+        if (p.tags && p.tags.length) {
+          const tagsBox = el("div", "eu-atf-tags");
+          for (const tg of p.tags) {
+            const tag = el("div", "eu-atf-tag");
+            tag.appendChild(el("span", "eu-atf-tag-code", tg.code));
+            tag.appendChild(el("span", "eu-atf-tag-label", tg.label));
+            tagsBox.appendChild(tag);
+          }
+          spread.appendChild(tagsBox);
+        }
+        if (p.alarm) {
+          const alarm = el("div", "eu-atf-alarm");
+          if (p.alarm.line) alarm.appendChild(el("span", "eu-atf-alarm-line", p.alarm.line));
+          alarm.appendChild(el("span", "eu-atf-alarm-word", p.alarm.word));
+          spread.appendChild(alarm);
+        }
+        stage.appendChild(spread);
+      }
+      if (overlayVisible && (p.eyebrow || p.title || p.subtitle)) {
+        const outer = el("div", "eu-atf-plate-outer");
+        outer.setAttribute("aria-live", "polite");
+        const inner = el("div", "eu-atf-plate-inner");
+        if (p.eyebrow) inner.appendChild(el("div", "eu-atf-unit", p.eyebrow));
+        if (p.title) inner.appendChild(el("div", "eu-atf-headline", p.title));
+        if (p.title && p.subtitle) inner.appendChild(el("div", "eu-atf-rule"));
+        if (p.subtitle) inner.appendChild(el("div", "eu-atf-subline", p.subtitle));
+        outer.appendChild(inner);
+        stage.appendChild(outer);
+      }
+      wrap.appendChild(stage);
+
+      if (showBot) {
+        const bandBot = el("div", "eu-atf-band eu-atf-band-bot");
+        bandBot.setAttribute("aria-hidden", "");
+        wrap.appendChild(bandBot);
+      }
+
+      const inst = {
+        spec, wrap, canvas,
+        ctx: canvas.getContext("2d"),
+        reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+        spread: { t: 0, hold: 0, last: 0 },
+        spreadTable: null,
+        raf: 0,
+      };
+      wrap._hex = inst;
+      return wrap;
+    },
+    update(root, spec) {
+      const inst = root._hex;
+      if (!inst) return;
+      inst.spec = spec;
+      const p = spec.props || {};
+      const mode = p.mode || "operation";
+      root.dataset.mode = mode;
+      const rawInt = p.intensity != null ? p.intensity : 74;
+      if (!p.ariaLabel) inst.canvas.setAttribute("aria-label", "Hex field, " + mode + ", " + Math.round(rawInt) + "%");
+      hexKick(inst);
     },
   },
 };

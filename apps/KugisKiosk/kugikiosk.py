@@ -1238,6 +1238,80 @@ def _norm_countdown_props(p):
     return out
 
 
+def _norm_hex_field_props(p):
+    """EvaHexField props.
+
+    A.T. field: a hexagonal status surface in three modes (operation / breach /
+    spread). `intensity` (0-100) drives how strong the field reads; `bind`
+    (KugisKiosk extension) overrides it from the feed (clamped 0-100). Labels
+    (eyebrow/title/subtitle/nameplate), tags, alarm, bands and frame are
+    optional chrome. The interactive pointer/click effects are not reproduced
+    (the kiosk is passive); the spread clock props are static. FIELD_SKIN comes
+    from the registry dependency theme.tsx (eva-ui.json), all three themes.
+    """
+    if not isinstance(p, dict):
+        return None
+    out = {}
+    mode = _norm_text(p.get("mode"))
+    if mode in ("operation", "breach", "spread"):
+        out["mode"] = mode
+    if is_number(p.get("intensity")):
+        out["intensity"] = max(0.0, min(100.0, float(p["intensity"])))
+    bind = _norm_text(p.get("bind"))
+    if bind:
+        out["bind"] = bind
+    if "label" in p:                      # false removes all overlays
+        out["label"] = bool(p["label"])
+    for key in ("eyebrow", "title", "subtitle", "nameplate"):
+        v = _norm_text(p.get(key))
+        if v:
+            out[key] = v
+    bands = p.get("bands")                # true | false | "top" | "bottom"
+    if isinstance(bands, bool):
+        out["bands"] = bands
+    elif _norm_text(bands) in ("top", "bottom"):
+        out["bands"] = _norm_text(bands)
+    if "frame" in p:
+        out["frame"] = bool(p["frame"])
+    tags = p.get("tags")                  # list of {code, label}
+    if isinstance(tags, list):
+        norm = []
+        for t in tags[:12]:
+            if not isinstance(t, dict):
+                continue
+            code = _norm_text(t.get("code"))
+            label = _norm_text(t.get("label"))
+            if not code or not label:
+                continue
+            norm.append({"code": code, "label": label})
+        if norm:
+            out["tags"] = norm
+    alarm = p.get("alarm")                # {line?, word}
+    if isinstance(alarm, dict):
+        word = _norm_text(alarm.get("word"))
+        if word:
+            a = {"word": word}
+            line = _norm_text(alarm.get("line"))
+            if line:
+                a["line"] = line
+            out["alarm"] = a
+    if is_number(p.get("spreadDuration")):
+        out["spreadDuration"] = max(0.1, min(600.0, float(p["spreadDuration"])))
+    curve = _norm_text(p.get("spreadCurve"))
+    if curve in ("linear", "exponential", "logistic", "ease-out"):
+        out["spreadCurve"] = curve
+    if "spreadLoop" in p:
+        out["spreadLoop"] = bool(p["spreadLoop"])
+    if is_number(p.get("spreadProgress")):
+        out["spreadProgress"] = max(0.0, min(1.0, float(p["spreadProgress"])))
+    aria = _norm_text(p.get("ariaLabel")) or _norm_text(p.get("aria_label")) or _norm_text(p.get("arialabel"))
+    if aria:
+        out["ariaLabel"] = aria
+    if is_number(p.get("height")):
+        out["height"] = max(40.0, min(1200.0, float(p["height"])))
+    return out
+
+
 _COMPONENT_VALIDATORS = {
     "progress": _norm_progress_props,
     "meter": _norm_meter_props,
@@ -1250,6 +1324,7 @@ _COMPONENT_VALIDATORS = {
     "phase-plot": _norm_phase_plot_props,
     "offset-strips": _norm_offset_strips_props,
     "countdown": _norm_countdown_props,
+    "hex-field": _norm_hex_field_props,
     # Phase 1/2 add: stat-tile, badge, … (one validator per slug; see
     # registry index).
 }

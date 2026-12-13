@@ -68,6 +68,18 @@
 > однозначные минуты, воспроизведена честно); `color` → CSS-var `--cd-col`.
 > Нет обязательных пропсов (пустой → `00:00.00`). CSS — уже подключённый
 > `evangelion.css` (`.eu-7seg-on/off`); 78 юнит-тестов PASSED (28 Py + 50 JS).
+> rev.11 — 2026-12-13: **Hex Field** реализован и проверен на устройстве:
+> canvas-дескриптор `EvaHexField` — гексагональное поле A.T. с тремя режимами
+> (`operation` — оранжевое ядро, `breach` — колышущиеся красные массы, `spread`
+> — шумовой фронт, поглощающий поле). `FIELD_SKIN` взят из официального
+> `theme.tsx` (реестр-зависимость `eva-ui.json` → `web/registry/eva-ui.json`,
+> все три темы); value-noise фронта spread (hash2/vnoise/fbm + 4 кривые).
+> Интерактивные pointer/click-эффекты и WebGPU bloom post-layer **не**
+> воспроизводятся (киоск пассивен, Adreno 306 без Vulkan) — canvas рисует
+> собственный additive bloom в canvas 2D. `intensity` (0–100) или `bind`
+> (фид → intensity); лейлы/теги/alarm/bands/frame — опциональный chrome.
+> CSS `evangelion-hex-field.css` (новый `<link>` + деплой); 160 юнит-тестов
+> PASSED (67 Py + 93 JS).
 > Цель: подключить **все 42 компонента** библиотеки
 > 弐拾六EVA-UI (<https://www.ff.bio/ui/evangelion>) в web-режим KugisKiosk
 > с поддержкой **всех их пропсов**, настраиваемых из YAML (`web_layout:`).
@@ -154,7 +166,7 @@ input, O = overlay/triggered); **data-bind** — нужно ли привязы�
 | 05 | Area Chart / 面積図 | `area-chart` | P | да (ряды) | ✅ rev.5 |
 | 06 | Bar Chart / 棒図 | `bar-chart` | P | да | ✅ rev.5 |
 | 07 | Line Chart / 線図 | `line-chart` | P | да (ряды) | ✅ rev.5 (ранее частично `graphs`) |
-| 08 | Hex Field / 六角場 | `hex-field` | P | да (сетка) | — |
+| 08 | Hex Field / 六角場 | `hex-field` | P | да (сетка) | ✅ rev.11 |
 | 14 | Connectors / 神経接続 | `connectors` | P | да | — |
 | 15 | Countdown / 活動限界 | `countdown` | P | да (время) | ✅ rev.10 |
 | 19 | Logic Flow / 論理回路 | `flow` | P | да (узлы) | — |
@@ -343,7 +355,9 @@ CSS EVA-UI. Registry-TSX служит **спецификацией** DOM-стр�
 - Telemetry (все пассивные): **Area/Bar/Line Chart ✅** (rev.5 — новые
   JS-дескрипторы поверх CSS-экстрактов, `series[].path` → официальные ряды;
   `drawGraph` оставлен для секции `graphs`),
-  Hex Field, Connectors, Countdown, Logic Flow, **Waveform ✅** (rev.6 —
+  **Hex Field ✅** (rev.11 — canvas-поле A.T., `FIELD_SKIN` из официального
+  `theme.tsx`, режимы operation/breach/spread, `intensity`/`bind`), Connectors,
+  Countdown, Logic Flow, **Waveform ✅** (rev.6 —
   canvas + rAF, скины из CSS-токенов, `readout.bind`), **Level Bars ✅**
   (per-column `bind`/`value`, `threshold` + safety-line, bad-колонки,
   `segments`/`labels`/`box`; проверен на устройстве), **Scope ✅** (rev.7 —
@@ -460,11 +474,11 @@ stat-tile:
 
 > Phase 0 закрыта; в Phase 1 закрыты **Level Bars** (rev.4), **Charts**
 > (rev.5), **Waveform** (rev.6), **Scope** (rev.7), **Phase Plot** (rev.8),
-> **Offset Strips** (rev.9) и **Countdown** (rev.10).
+> **Offset Strips** (rev.9), **Countdown** (rev.10) и **Hex Field** (rev.11).
 > Следующие шаги Phase 1 — по образцу существующих компонентов
 > (`_norm_<slug>_props` + пара `build`/`update` (+`resolve`) в `COMPONENTS`,
 > CSS через `<link>`, юнит-тесты слайс+шим, деплой/верификация/коммит):
-> Hex Field/Connectors →
+> Connectors →
 > Display-группа (stat-tile, badge, card, table, alert, status-plate) →
 > Phase 2 (inputs + accordion/collapsible). SPEK-TSX лежат в `/tmp/eva-specs/`
 > (извлечены из `web/registry/*.json`, `files[].content`).

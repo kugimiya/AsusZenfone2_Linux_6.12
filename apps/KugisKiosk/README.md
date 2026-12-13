@@ -175,6 +175,8 @@ web_layout:
         - {component: offset-strips, props: {series: [{path: history.cpu, label: CPU}, {path: history.tok_s, label: TOK}], threshold: 30, history: 60, caption: OFFSET HISTORY, height: 220}}
         # seven-segment countdown digits (M:SS.cc), lit red
         - {component: countdown, props: {bind: live.elapsed_s, height: 140}}
+        # A.T. field: hexagonal status surface, intensity driven by the feed
+        - {component: hex-field, props: {mode: operation, bind: hardware.gpu_util, nameplate: "Z00E // A.T. FIELD", title: OPERATION, tags: [{code: TOK, label: "tok/s"}], alarm: {word: STABLE}, height: 420}}
 ```
 
 | Item key | Meaning |
@@ -200,8 +202,8 @@ validates the structure, it never evaluates `bind`/`tone_if`:
 
 Ships so far: `progress` + `meter` (Phase 0), `level-bars`, the chart family
 `area-chart` / `bar-chart` / `line-chart`, `waveform`, `scope`, `phase-plot`,
-`offset-strips` and `countdown` (Phase 1); tiles and the rest land in later
-phases.
+`offset-strips`, `countdown` and `hex-field` (Phase 1); tiles and the rest land
+in later phases.
 
 **`progress`** — a linear gauge (`EvaProgress`):
 
@@ -423,6 +425,36 @@ does). The official indexes `mins[0]`, `secs[0/1]`, `centis[0/1]` (single-digit
 minutes), reproduced faithfully. Lit segments use `.eu-7seg-on`, unlit
 `.eu-7seg-off` (from the already-linked `evangelion.css`).
 
+**`hex-field`** — A.T. field hexagonal status surface (`EvaHexField`, canvas):
+a phosphor hex-lattice monitor with three modes — `operation` (a focused orange
+core), `breach` (swaying red masses) and `spread` (a noisy front that consumes
+the field). Drawn on a `<canvas>` from the per-theme `FIELD_SKIN` (official
+`theme.tsx`; all three themes live in `web/registry/eva-ui.json`), and the
+canvas paints its own additive bloom in canvas 2D. The interactive pointer-glow
+/ click-ripple effects and the WebGPU bloom post-layer are **not** reproduced
+(the kiosk is passive, Adreno 306 has no Vulkan):
+
+| Prop | Values |
+| --- | --- |
+| `mode` | `operation` \| `breach` \| `spread` (default `operation`) |
+| `intensity` | 0–100 — field strength (default 74) |
+| `bind` | feed path → overrides `intensity` (clamped 0–100) (KugisKiosk extension) |
+| `label` | bool — `false` removes all overlays (default true) |
+| `eyebrow`, `title`, `subtitle`, `nameplate` | text — plate / band labels |
+| `bands` | `true` \| `false` \| `top` \| `bottom` — caution bands (default both) |
+| `frame` | bool — outer frame (default true) |
+| `tags` | list of `{code, label}` — callout tags on the left |
+| `alarm` | `{line?, word}` — alarm plate on the right |
+| `spreadDuration`, `spreadCurve`, `spreadLoop`, `spreadProgress` | spread-mode controls (static) |
+| `ariaLabel` | text (any of `ariaLabel`/`aria_label`/`arialabel`) |
+| `height` | 40–1200 px |
+
+`spreadProgress` (0–1) pins the spread front; otherwise the front animates over
+`spreadDuration` seconds along `spreadCurve` (`linear`/`exponential`/`logistic`/
+`ease-out`), optionally looping with a 1.6 s hold. Under `prefers-reduced-motion`
+the field renders statically (no rAF loop). The stylesheet is
+`evangelion-hex-field.css`.
+
 If the stacked content exceeds the viewport, flexible sections (the `graphs`
 canvas) shrink first — chart cards keep their configured height, so balance the
 config to the screen.
@@ -435,9 +467,11 @@ sudo apk add webkit2gtk-6.0 font-barlow font-share-tech-mono-nerd
 
 `web/css/` holds the EVA-UI stylesheets pulled from the registry: the linked
 core (`evangelion.css`, `evangelion-themes.css`, `evangelion-meter.css`,
-`evangelion-sync.css`) plus the chart and waveform extracts now linked as well
-(`evangelion-charts.css`, `evangelion-area-chart.css`, `evangelion-waveform.css`).
-Re-extract them if the kit is updated.
+`evangelion-sync.css`) plus the chart, waveform and hex-field extracts now
+linked as well (`evangelion-charts.css`, `evangelion-area-chart.css`,
+`evangelion-waveform.css`, `evangelion-hex-field.css`). `web/registry/eva-ui.json`
+is the upstream lib registry (official `theme.tsx` skins). Re-extract them if
+the kit is updated.
 
 ### Layout blocks
 
