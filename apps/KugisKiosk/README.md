@@ -133,8 +133,8 @@ web_layout:
 - `checks` cards are generated from the `checks:` map automatically; `columns`
   only sets the grid width.
 - `alerts: false` (or leaving the section out) hides the alert banner.
-- `components` renders EVA-UI widgets (gauges now, charts/tiles in later
-  phases) from a catalog — see the **EVA-UI components** section below.
+- `components` renders EVA-UI widgets (gauges, charts, tiles and more)
+  from a catalog — see the **EVA-UI components** section below.
 - With `web_layout` empty or absent the page falls back to the default
   dashboard built from `web_readouts` / `web_graphs`, so those keys keep
   working on their own.

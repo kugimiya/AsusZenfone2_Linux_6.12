@@ -19,8 +19,8 @@
 | `images/` | Каталог для готовых образов. Сами `.img` в git не входят, назначение и суммы известных копий — `docs/FLASH.md`, `docs/SHA256SUMS` |
 | `kernel/` | Конфиги r8 и r9. Тарбол исходников и apk-пакеты — локальные файлы сборки, в git их нет |
 | `scripts/` | Сборка ядра и lk2nd, установка киоска, сервисы Wi-Fi/modem/audio (`build-kernel.sh`, `build-lk2nd.sh`, `z00e-kiosk-setup.sh`, `z00e-wcnss-fw.sh`, `z00e-modem-fw-link.sh`, `z00e-start-mss.sh`) |
-| `apps/KugisKiosk/` | Киоск-приложение (Cage): рендер метрик Strata, графиков и колонок из `~/.kugikiosk.sh` + JSON-фида. Его README — про формат строк |
-| `experiments/` | Пробы SCM/WCNSS: исходники модулей и оба файла `wcnss.mdt` |
+| `apps/KugisKiosk/` | Киоск-приложение (Cage): метрики Strata + HTTP-проверки, два режима — native (Cairo) и web (EVA-UI). Конфиг — `~/.kugikiosk.yaml`. Подробности — его README |
+| `experiments/` | Пробы SCM/WCNSS: исходники модулей и файлы `wcnss*.mdt` |
 | `notes/compaction/` | Сжатая история сессии |
 | `docs/` | Железо, прошивка, Wi-Fi, пины апстрима |
 | `config/pmbootstrap.cfg` | Конфиг сборки, `aports` указывает на `vendor/pmaports` в этом каталоге |

@@ -22,7 +22,7 @@ Env:
 - `HELLO_SKIA_BACKEND=gles` (default) or `skia-cpu`
 - `HELLO_SKIA_TAP_QUIT=1` to quit on tap (off in kiosk)
 
-Kiosk setup (root): `scripts/z00e-kiosk-setup.sh`
+Note: `scripts/z00e-kiosk-setup.sh` now installs **KugisKiosk** as the Cage kiosk (it removes this demo's session config); hello-skia is a legacy rendering demo.
 
 ## Rollback to Phosh
 
