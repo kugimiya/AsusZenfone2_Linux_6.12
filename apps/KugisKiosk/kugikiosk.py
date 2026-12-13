@@ -1204,6 +1204,40 @@ def _norm_offset_strips_props(p):
     return out
 
 
+def _norm_countdown_props(p):
+    """EvaCountdownDigits props.
+
+    The registry ships the seven-segment digit renderer only — the full
+    countdown chrome (beam/lamps/power-box) and its timer model are not part
+    of the registry. Digits show M:SS.cc. Data comes from `bind` (feed path →
+    number, decomposed to minutes/seconds/centiseconds), `value` (number), or
+    explicit `mins`/`secs`/`centis` strings (the official props). `color`
+    overrides the lit-segment color (`--cd-col`, default `#ff2218`). No prop
+    is required (an empty component renders 00:00.00, as the official does).
+    """
+    if not isinstance(p, dict):
+        return None
+    out = {}
+    bind = _norm_text(p.get("bind"))
+    if bind:
+        out["bind"] = bind
+    if is_number(p.get("value")):
+        out["value"] = float(p["value"])
+    for key in ("mins", "secs", "centis"):
+        v = _norm_text(p.get(key))
+        if v:
+            out[key] = v
+    color = _norm_text(p.get("color"))
+    if color:
+        out["color"] = color
+    aria = _norm_text(p.get("ariaLabel")) or _norm_text(p.get("aria_label")) or _norm_text(p.get("arialabel"))
+    if aria:
+        out["ariaLabel"] = aria
+    if is_number(p.get("height")):
+        out["height"] = max(40.0, min(1200.0, float(p["height"])))
+    return out
+
+
 _COMPONENT_VALIDATORS = {
     "progress": _norm_progress_props,
     "meter": _norm_meter_props,
@@ -1215,6 +1249,7 @@ _COMPONENT_VALIDATORS = {
     "scope": _norm_scope_props,
     "phase-plot": _norm_phase_plot_props,
     "offset-strips": _norm_offset_strips_props,
+    "countdown": _norm_countdown_props,
     # Phase 1/2 add: stat-tile, badge, … (one validator per slug; see
     # registry index).
 }

@@ -58,6 +58,16 @@
 > секундах → ось + дефолтный unit), `showLabels/showValues/showTags/
 > showTimeAxis`. Ленты/клипы/ось пересобираются live при hot-reload. CSS —
 > уже подключённый `evangelion-sync.css`; 154 юнит-теста PASSED (56 Py + 98 JS).
+> rev.10 — 2026-12-13: **Countdown** реализован и проверен на устройстве:
+> SVG-дескриптор `EvaCountdownDigits` (viewBox 338×104 — семисегментные цифры
+> M:SS.cc с фаскованными полигонами, красные `#ff2218`, два двоеточия (второе
+> меньше), skewX(-5)). В реестре только рендерер цифр — полный chrome
+> countdown (beam/lamps/power-box) и его таймер-модель в реестр не входят →
+> киоск ведёт цифры из `bind`/`value`/явных `mins`/`secs`/`centis`
+> (официальная индексация `mins[0]`, `secs[0/1]`, `centis[0/1]` —
+> однозначные минуты, воспроизведена честно); `color` → CSS-var `--cd-col`.
+> Нет обязательных пропсов (пустой → `00:00.00`). CSS — уже подключённый
+> `evangelion.css` (`.eu-7seg-on/off`); 78 юнит-тестов PASSED (28 Py + 50 JS).
 > Цель: подключить **все 42 компонента** библиотеки
 > 弐拾六EVA-UI (<https://www.ff.bio/ui/evangelion>) в web-режим KugisKiosk
 > с поддержкой **всех их пропсов**, настраиваемых из YAML (`web_layout:`).
@@ -146,7 +156,7 @@ input, O = overlay/triggered); **data-bind** — нужно ли привязы�
 | 07 | Line Chart / 線図 | `line-chart` | P | да (ряды) | ✅ rev.5 (ранее частично `graphs`) |
 | 08 | Hex Field / 六角場 | `hex-field` | P | да (сетка) | — |
 | 14 | Connectors / 神経接続 | `connectors` | P | да | — |
-| 15 | Countdown / 活動限界 | `countdown` | P | да (время) | — |
+| 15 | Countdown / 活動限界 | `countdown` | P | да (время) | ✅ rev.10 |
 | 19 | Logic Flow / 論理回路 | `flow` | P | да (узлы) | — |
 | 20 | Waveform / 波形 | `waveform` | P | да | ✅ rev.6 |
 | 22 | Progress / 進捗棒 | `progress` | P | да (0..1) | — |
@@ -340,7 +350,9 @@ CSS EVA-UI. Registry-TSX служит **спецификацией** DOM-стр�
   feed-трейсы поверх референса, `limit` → alarm-плита), **Phase Plot ✅**
   (rev.8 — веер-ряды из фида, `threshold`/`range`, live-пересборка),
   **Offset Strips ✅** (rev.9 — ленты истории из фида, clip-разделение
-  in/out, state-теги, часовая ось), System Map, Table, Topographic Map.
+  in/out, state-теги, часовая ось), **Countdown ✅** (rev.10 — семисегментные
+  цифры M:SS.cc, `bind`/`value`/строки, `color`), System Map, Table,
+  Topographic Map.
   (Progress и Meter ✅ уже реализованы в Phase 0 как пилоты фундамента.)
 - Приоритет внутри фазы — по запросу пользователя (сначала самые информативные).
 
@@ -447,12 +459,12 @@ stat-tile:
 5. ✅ README: раздел «EVA-UI components» + матрицы пропсов progress/meter.
 
 > Phase 0 закрыта; в Phase 1 закрыты **Level Bars** (rev.4), **Charts**
-> (rev.5), **Waveform** (rev.6), **Scope** (rev.7), **Phase Plot** (rev.8)
-> и **Offset Strips** (rev.9).
+> (rev.5), **Waveform** (rev.6), **Scope** (rev.7), **Phase Plot** (rev.8),
+> **Offset Strips** (rev.9) и **Countdown** (rev.10).
 > Следующие шаги Phase 1 — по образцу существующих компонентов
 > (`_norm_<slug>_props` + пара `build`/`update` (+`resolve`) в `COMPONENTS`,
 > CSS через `<link>`, юнит-тесты слайс+шим, деплой/верификация/коммит):
-> Countdown → Hex Field/Connectors →
+> Hex Field/Connectors →
 > Display-группа (stat-tile, badge, card, table, alert, status-plate) →
 > Phase 2 (inputs + accordion/collapsible). SPEK-TSX лежат в `/tmp/eva-specs/`
 > (извлечены из `web/registry/*.json`, `files[].content`).

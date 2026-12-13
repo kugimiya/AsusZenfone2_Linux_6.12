@@ -173,6 +173,8 @@ web_layout:
         - {component: phase-plot, props: {series: [{path: history.cpu}, {path: history.tok_s}], threshold: 30, range: 180, caption: CHANNEL FAN, height: 220}}
         # offset history: one strip per channel over the limit band, stepped state tags
         - {component: offset-strips, props: {series: [{path: history.cpu, label: CPU}, {path: history.tok_s, label: TOK}], threshold: 30, history: 60, caption: OFFSET HISTORY, height: 220}}
+        # seven-segment countdown digits (M:SS.cc), lit red
+        - {component: countdown, props: {bind: live.elapsed_s, height: 140}}
 ```
 
 | Item key | Meaning |
@@ -197,8 +199,9 @@ validates the structure, it never evaluates `bind`/`tone_if`:
 #### Catalog
 
 Ships so far: `progress` + `meter` (Phase 0), `level-bars`, the chart family
-`area-chart` / `bar-chart` / `line-chart`, `waveform`, `scope`, `phase-plot`
-and `offset-strips` (Phase 1); tiles and the rest land in later phases.
+`area-chart` / `bar-chart` / `line-chart`, `waveform`, `scope`, `phase-plot`,
+`offset-strips` and `countdown` (Phase 1); tiles and the rest land in later
+phases.
 
 **`progress`** — a linear gauge (`EvaProgress`):
 
@@ -398,6 +401,27 @@ The official compact (<560 px) re-layout is a phone adaptation and is not
 reproduced — the kiosk always draws the 1000-unit scale. Rows, clips and the
 time axis rebuild live on hot-reload. Styling comes from the already-linked
 `evangelion-sync.css`.
+
+**`countdown`** — seven-segment countdown digits (`EvaCountdownDigits`, SVG
+`viewBox 338×104`): the EVA-style *active time remaining* numerals (M:SS.cc)
+drawn with beveled 7-segment polygons, lit red (`#ff2218`). The registry ships
+the digit renderer only — the full countdown chrome (beam / lamps / power-box)
+and its timer model are not part of the registry, so the kiosk drives the
+digits from `bind` / `value` / explicit strings:
+
+| Prop | Values |
+| --- | --- |
+| `bind` | feed path → number, decomposed to M:SS.cc (KugisKiosk extension) |
+| `value` | number (seconds) → M:SS.cc (KugisKiosk extension) |
+| `mins`, `secs`, `centis` | explicit digit strings (official props); they take precedence over `bind`/`value` |
+| `color` | text — overrides the lit-segment color (`--cd-col`, default `#ff2218`) |
+| `ariaLabel` | text (any of `ariaLabel`/`aria_label`/`arialabel`) |
+| `height` | 40–1200 px |
+
+No prop is required — an empty component renders `00:00.00` (as the official
+does). The official indexes `mins[0]`, `secs[0/1]`, `centis[0/1]` (single-digit
+minutes), reproduced faithfully. Lit segments use `.eu-7seg-on`, unlit
+`.eu-7seg-off` (from the already-linked `evangelion.css`).
 
 If the stacked content exceeds the viewport, flexible sections (the `graphs`
 canvas) shrink first — chart cards keep their configured height, so balance the

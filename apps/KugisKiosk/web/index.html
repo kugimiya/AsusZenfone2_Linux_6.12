@@ -1327,6 +1327,75 @@ function osBuildAxis(inst, n, history, show) {
   inst.axisKey = `${n}|${show}|${history}`;
 }
 
+// --- countdown: seven-segment digits (EvaCountdownDigits) ---------------------
+// the registry ships the digit renderer only; the full countdown chrome
+// (beam/lamps/power-box) and its timer model are not part of the registry.
+// Digits show M:SS.cc; the official indexes mins[0], secs[0/1], centis[0/1].
+const CD_DIGIT_MAP = {
+  "0": 0b0111111, "1": 0b0000110, "2": 0b1011011, "3": 0b1001111,
+  "4": 0b1100110, "5": 0b1101101, "6": 0b1111101, "7": 0b0000111,
+  "8": 0b1111111, "9": 0b1101111, "-": 0b1000000, " ": 0b0000000,
+};
+const CD_SEG_POLYS = [
+  "8,2 48,2 40,14 16,14",
+  "51,5 54,10 54,46 47,49 41,42 42,16",
+  "47,51 54,54 54,90 51,95 42,84 41,58",
+  "16,86 40,86 48,98 8,98",
+  "9,51 15,58 14,84 5,95 2,90 2,54",
+  "5,5 14,16 15,42 9,49 2,46 2,10",
+  "11,50 18,43 38,43 45,50 38,57 18,57",
+];
+// fixed character slots: M : SS : cc (two colons, the second smaller)
+const CD_SLOTS = [
+  { kind: "digit", x: 6, scale: 1, yOff: 0 },
+  { kind: "colon", x: 66, scale: 1, yOff: 0 },
+  { kind: "digit", x: 86, scale: 1, yOff: 0 },
+  { kind: "digit", x: 150, scale: 1, yOff: 0 },
+  { kind: "colon", x: 212, scale: 0.78, yOff: 22 },
+  { kind: "digit", x: 230, scale: 0.78, yOff: 22 },
+  { kind: "digit", x: 280, scale: 0.78, yOff: 22 },
+];
+
+// number -> {mins, secs, centis} zero-padded strings (M:SS.cc)
+function cdDecompose(v) {
+  const t = Math.max(0, Number(v) || 0);
+  const totalCentis = Math.round(t * 100);
+  return {
+    mins: String(Math.floor(totalCentis / 6000)),
+    secs: String(Math.floor((totalCentis % 6000) / 100)).padStart(2, "0"),
+    centis: String(totalCentis % 100).padStart(2, "0"),
+  };
+}
+
+// resolve the three digit strings from bind / value / explicit strings
+function cdResolve(p) {
+  if (p.mins != null || p.secs != null || p.centis != null) {
+    return { mins: String(p.mins ?? "0"), secs: String(p.secs ?? "0"), centis: String(p.centis ?? "0") };
+  }
+  let v = null;
+  if (p.bind) v = metricScalar(p.bind);
+  else if (p.value != null) v = p.value;
+  if (v == null) return { mins: "0", secs: "00", centis: "00" };
+  return cdDecompose(v);
+}
+
+// light the right segments for each digit slot
+function cdSetDigits(inst, parts) {
+  const chars = [
+    parts.mins[0] ?? "0", null,
+    parts.secs[0] ?? "0", parts.secs[1] ?? "0", null,
+    parts.centis[0] ?? "0", parts.centis[1] ?? "0",
+  ];
+  CD_SLOTS.forEach((slot, idx) => {
+    if (slot.kind !== "digit") return;
+    const mask = CD_DIGIT_MAP[chars[idx]] ?? 0;
+    const polys = inst.digitPolys[idx];
+    for (let i = 0; i < 7; i++) {
+      polys[i].setAttribute("class", (mask & (1 << i)) !== 0 ? "eu-7seg-on" : "eu-7seg-off");
+    }
+  });
+}
+
 const COMPONENTS = {
   progress: {
     build(spec) {
@@ -2245,6 +2314,52 @@ const COMPONENTS = {
         if (st === "out") anyOut = true;
       });
       root.setAttribute("data-state", anyOut ? "out" : "lock");
+    },
+  },
+  "countdown": {
+    build(spec) {
+      const p = spec.props || {};
+      const parts = cdResolve(p);
+      const svg = svgEl("svg", {
+        viewBox: "0 0 338 104",
+        preserveAspectRatio: "xMidYMid meet",
+        role: "img",
+        "aria-label": p.ariaLabel || `${parts.mins}:${parts.secs}.${parts.centis}`,
+        "data-bloom": "",
+      }, "eu-cd-svg");
+      if (p.color) svg.style.setProperty("--cd-col", p.color);
+      if (p.height != null) svg.style.height = p.height + "px";
+      const inst = { spec, root: svg, digitPolys: [] };
+      const g = svgEl("g", { transform: "translate(8, 2) skewX(-5)" });
+      svg.appendChild(g);
+      CD_SLOTS.forEach((slot, idx) => {
+        const cg = svgEl("g", { transform: `translate(${slot.x}, ${slot.yOff}) scale(${slot.scale})` });
+        if (slot.kind === "colon") {
+          cg.appendChild(svgEl("circle", { cx: 9, cy: 31, r: 5.2 }, "eu-7seg-on"));
+          cg.appendChild(svgEl("circle", { cx: 9, cy: 69, r: 5.2 }, "eu-7seg-on"));
+        } else {
+          const polys = [];
+          for (let i = 0; i < 7; i++) {
+            const poly = svgEl("polygon", { points: CD_SEG_POLYS[i] }, "eu-7seg-off");
+            cg.appendChild(poly);
+            polys.push(poly);
+          }
+          inst.digitPolys[idx] = polys;
+        }
+        g.appendChild(cg);
+      });
+      svg._cd = inst;
+      cdSetDigits(inst, parts);
+      return svg;
+    },
+    update(root, spec) {
+      const inst = root._cd;
+      if (!inst) return;
+      inst.spec = spec;
+      const p = spec.props || {};
+      const parts = cdResolve(p);
+      cdSetDigits(inst, parts);
+      if (!p.ariaLabel) root.setAttribute("aria-label", `${parts.mins}:${parts.secs}.${parts.centis}`);
     },
   },
 };
