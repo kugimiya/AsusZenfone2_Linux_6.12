@@ -502,6 +502,7 @@ already-linked `evangelion-sync.css` — no extra stylesheet:
 | `caption` | text — muted sub-line (`""` keeps its height with no text) |
 | `tone` | `default` \| `ok` \| `warn` \| `alert` (default `default`) |
 | `bind` | feed path — resolves the value (overrides `value`) |
+| `fallback` | number or string — printed when the resolved value is `null` (e.g. engine idle); without it the value stays empty |
 | `tone_if` | `{path, op, value, tone?}` — tone from the feed |
 | `ariaLabel` | text (any of `ariaLabel`/`aria_label`/`arialabel`) |
 

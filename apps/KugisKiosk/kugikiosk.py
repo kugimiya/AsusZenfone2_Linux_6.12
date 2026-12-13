@@ -1358,8 +1358,9 @@ def _norm_stat_tile_props(p):
     """Validate EvaStatTile props; None if p is not a map.
 
     `label`/`labelJp`/`unit`/`caption` are text, `value` a static number or
-    string, `tone` an EvaStatTone. `bind` (feed → value) and `tone_if` are
-    KugisKiosk extensions resolved inside the page.
+    string, `tone` an EvaStatTone. `bind` (feed → value), `tone_if` and
+    `fallback` (shown when a bound value is null) are KugisKiosk extensions
+    resolved inside the page.
     """
     if not isinstance(p, dict):
         return None
@@ -1376,6 +1377,11 @@ def _norm_stat_tile_props(p):
         out["value"] = float(v)
     elif isinstance(v, str) and v.strip():
         out["value"] = v.strip()
+    fb = p.get("fallback")
+    if is_number(fb):
+        out["fallback"] = float(fb)
+    elif isinstance(fb, str) and fb.strip():
+        out["fallback"] = fb.strip()
     unit = _norm_text(p.get("unit"))
     if unit:
         out["unit"] = unit

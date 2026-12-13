@@ -3091,7 +3091,7 @@ const COMPONENTS = {
       root.dataset.tone = (data && data.tone) || p.tone || "default";
       if (inst.bEl) {
         const val = data && data.value;
-        inst.bEl.textContent = val != null ? String(val) : "";
+        inst.bEl.textContent = val != null ? String(val) : (p.fallback != null ? String(p.fallback) : "");
       }
     },
   },
