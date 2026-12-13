@@ -884,6 +884,135 @@ def _norm_line_chart_props(p):
     return out
 
 
+_WF_TONES = ("signal", "offset", "carrier", "reference")
+# colors: single-string tokens plus the multi-band tube lists
+_WF_COLOR_TOKENS = ("background", "grid", "carrier", "rail", "scale")
+_WF_COLOR_LISTS = {"signal": 3, "offset": 2, "reference": 2}
+
+
+def _norm_waveform_readout(raw):
+    """`true` | {label?, value?|bind?, unit?}; `bind` is a KugisKiosk
+    extension (the value resolves from the feed on every tick)."""
+    if raw is True:
+        return True
+    if not isinstance(raw, dict):
+        return None
+    out = {}
+    label = _norm_text(raw.get("label"))
+    if label:
+        out["label"] = label
+    if is_number(raw.get("value")):
+        out["value"] = float(raw["value"])
+    bind = _norm_text(raw.get("bind"))
+    if bind:
+        out["bind"] = bind
+    unit = _norm_text(raw.get("unit"))
+    if unit:
+        out["unit"] = unit
+    return out
+
+
+def _norm_waveform_legend_item(raw):
+    if not isinstance(raw, dict):
+        return None
+    label = _norm_text(raw.get("label"))
+    if not label:
+        return None
+    out = {"label": label}
+    tone = _norm_text(raw.get("tone"))
+    if tone in _WF_TONES:
+        out["tone"] = tone
+    color = _norm_text(raw.get("color"))
+    if color:
+        out["color"] = color
+    return out
+
+
+def _norm_waveform_colors(raw):
+    if not isinstance(raw, dict):
+        return None
+    out = {}
+    for key in _WF_COLOR_TOKENS:
+        v = _norm_text(raw.get(key))
+        if v:
+            out[key] = v
+    for key, n in _WF_COLOR_LISTS.items():
+        v = raw.get(key)
+        if isinstance(v, str):
+            t = _norm_text(v)
+            if t:
+                out[key] = [t] * n
+        elif isinstance(v, list):
+            items = [x for x in (_norm_text(q) for q in v[:n]) if x]
+            if items:
+                out[key] = (items * n)[:n]
+    return out or None
+
+
+def _norm_waveform_props(p):
+    """EvaWaveform props. Nothing is required — an empty props dict yields
+    the official defaults (bare plot). The wave itself takes no feed data;
+    only the readout box can bind one (`readout.bind`)."""
+    if not isinstance(p, dict):
+        return None
+    out = {}
+    if is_number(p.get("phase")):
+        out["phase"] = max(-50.0, min(50.0, float(p["phase"])))
+    if is_number(p.get("tolerance")):
+        out["tolerance"] = abs(float(p["tolerance"]))
+    if "reference" in p:
+        out["reference"] = bool(p["reference"])
+    if is_number(p.get("amplitude")):
+        out["amplitude"] = max(0.0, min(0.5, float(p["amplitude"])))
+    if is_number(p.get("speed")):
+        out["speed"] = max(0.0, float(p["speed"]))
+    if is_number(p.get("cycles")) and float(p["cycles"]) > 0:
+        out["cycles"] = float(p["cycles"])
+    if "paused" in p:
+        out["paused"] = bool(p["paused"])
+    for key in ("axis", "grid", "rails", "header"):
+        if key in p:
+            out[key] = bool(p[key])
+    tk = p.get("ticks")
+    if isinstance(tk, dict):
+        t = {}
+        for key in ("min", "max"):
+            if is_number(tk.get(key)):
+                t[key] = float(tk[key])
+        if is_number(tk.get("step")) and float(tk["step"]) > 0:
+            t["step"] = float(tk["step"])
+        fmt = _norm_text(tk.get("format"))
+        if fmt:
+            t["format"] = fmt
+        if t:
+            out["ticks"] = t
+    for key in ("title", "subtitle"):
+        v = _norm_text(p.get(key))
+        if v:
+            out[key] = v
+    aria = _norm_text(p.get("ariaLabel")) or _norm_text(p.get("aria_label")) or _norm_text(p.get("arialabel"))
+    if aria:
+        out["ariaLabel"] = aria
+    if "readout" in p:
+        ro = _norm_waveform_readout(p["readout"])
+        if ro is not None:
+            out["readout"] = ro
+    lg = p.get("legend")
+    if lg is True:
+        out["legend"] = True
+    elif isinstance(lg, list):
+        items = [x for x in (_norm_waveform_legend_item(v) for v in lg[:8]) if x]
+        if items:
+            out["legend"] = items
+    if "colors" in p:
+        c = _norm_waveform_colors(p["colors"])
+        if c:
+            out["colors"] = c
+    if is_number(p.get("height")):
+        out["height"] = max(40.0, min(1200.0, float(p["height"])))
+    return out
+
+
 _COMPONENT_VALIDATORS = {
     "progress": _norm_progress_props,
     "meter": _norm_meter_props,
@@ -891,7 +1020,8 @@ _COMPONENT_VALIDATORS = {
     "area-chart": _norm_area_chart_props,
     "bar-chart": _norm_bar_chart_props,
     "line-chart": _norm_line_chart_props,
-    # Phase 1/2 add: stat-tile, badge, waveform, … (one validator per slug;
+    "waveform": _norm_waveform_props,
+    # Phase 1/2 add: stat-tile, badge, scope, … (one validator per slug;
     # see registry index).
 }
 

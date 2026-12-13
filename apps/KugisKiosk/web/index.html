@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="css/evangelion-sync.css">
 <link rel="stylesheet" href="css/evangelion-area-chart.css">
 <link rel="stylesheet" href="css/evangelion-charts.css">
+<link rel="stylesheet" href="css/evangelion-waveform.css">
 <style>
   /* ---- kiosk-specific layout on top of EVA-UI tokens ---- */
   html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; }
@@ -793,6 +794,257 @@ function chartStatusRefresh(root, spec) {
 }
 const chartWidth = (plot) => Math.max(240, Math.round(plot.clientWidth || 0) || 560);
 
+// --- EVA-UI waveform: canvas skins + one shared animation loop -----------------
+// Ported from the registry TSX (waveform.tsx): the dual-phase tube ribbon, the
+// crosshair grid, rails and tick scale. The official theme.ts skins are not
+// part of the registry, so the fallback palettes below are reconstructed from
+// the component CSS tokens (plan rev.5). One rAF loop drives every animating
+// instance; `speed: 0` / `paused: true` / prefers-reduced-motion freeze it.
+
+const WF_SKIN = {
+  original: {
+    bg: "#060405", cross: "rgba(240,135,36,.38)", crossWidth: 1, back: "#4a2410",
+    strand: 1, rail: "rgba(240,135,36,.55)", railHeight: 3, scale: "#c9742e",
+    font: '600 11px "Share Tech Mono", monospace',
+    main: ["#f08724", "#ffa31a", "#ffd400"], dummy: ["#8a8f99", "#d8d8d8"],
+    trim: ["#55f0b1", "#e31c18"],
+  },
+  modern: {
+    bg: "#18181b", cross: "rgba(255,255,255,.14)", crossWidth: 1, back: "#2c2c31",
+    strand: 1, rail: "rgba(255,255,255,.16)", railHeight: 3, scale: "#9f9fa9",
+    font: '600 11px "Share Tech Mono", monospace',
+    main: ["#d5b465", "#e8cf8a", "#f4e8dc"], dummy: ["#6f6f78", "#b8b8c0"],
+    trim: ["#8a8f99", "#e0361c"],
+  },
+  mono: {
+    bg: "#171717", cross: "rgba(255,255,255,.16)", crossWidth: 1, back: "#3a3a3a",
+    strand: 1, rail: "rgba(255,255,255,.2)", railHeight: 3, scale: "#9c9c9c",
+    font: '600 11px "Share Tech Mono", monospace',
+    main: ["#ffffff", "#c8c8c8", "#8a8a8a"], dummy: ["#6f6f6f", "#b0b0b0"],
+    trim: ["#9c9c9c", "#ffffff"],
+  },
+};
+let wfReduced = false;
+try { wfReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { wfReduced = false; }
+const WF_ANIM = { list: [], raf: 0, last: 0 };
+
+const wfCurrentTheme = () => {
+  const shell = document.getElementById("shell");
+  return (shell && shell.dataset.theme) || "original";
+};
+const wfSigned = (n) => (n > 0 ? "+" + n : String(n));
+
+// colors prop -> CSS variables on the root (official colorVars mapping)
+function wfApplyColors(root, colors) {
+  if (!colors) return;
+  const tokens = { background: "--wf-bg", grid: "--wf-grid", carrier: "--wf-back", rail: "--wf-rail", scale: "--wf-scale" };
+  for (const [k, varName] of Object.entries(tokens)) {
+    if (colors[k]) root.style.setProperty(varName, colors[k]);
+  }
+  const setBand = (name, arr, n) => {
+    const a = (Array.isArray(arr) ? arr : [arr, arr, arr]).slice(0, n);
+    a.forEach((c, i) => root.style.setProperty(`${name}-${i + 1}`, c));
+  };
+  if (colors.signal) setBand("--wf-main", colors.signal, 3);
+  if (Array.isArray(colors.offset)) colors.offset.slice(0, 2).forEach((c, i) => root.style.setProperty(i === 0 ? "--wf-offset" : "--wf-offset-alert", c));
+  else if (colors.offset) root.style.setProperty("--wf-offset", colors.offset);
+  if (Array.isArray(colors.reference)) colors.reference.slice(0, 2).forEach((c, i) => root.style.setProperty(`--wf-ref-${i + 1}`, c));
+  else if (colors.reference) root.style.setProperty("--wf-ref-1", colors.reference);
+}
+
+// official resolveSkin: CSS variables win over the theme skin
+function wfResolveSkin(root) {
+  const cs = getComputedStyle(root);
+  const s = WF_SKIN[wfCurrentTheme()] || WF_SKIN.original;
+  const v = (name, fb) => cs.getPropertyValue(name).trim() || fb;
+  return {
+    crossWidth: s.crossWidth, strand: s.strand, railHeight: s.railHeight,
+    bg: v("--wf-bg", s.bg), cross: v("--wf-grid", s.cross), back: v("--wf-back", s.back),
+    signal: [v("--wf-main-1", s.main[0]), v("--wf-main-2", s.main[1]), v("--wf-main-3", s.main[2])],
+    ref: [v("--wf-ref-1", s.dummy[0]), v("--wf-ref-2", s.dummy[1])],
+    offset: [v("--wf-offset", s.trim[0]), v("--wf-offset-alert", s.trim[1])],
+    rail: v("--wf-rail", s.rail), scale: v("--wf-scale", s.scale), font: v("--wf-font", s.font),
+  };
+}
+
+// official paint(): grid crosses, carrier/signal/offset tubes, rails, tick scale
+function wfPaint(inst, t) {
+  const p = inst.spec.props || {};
+  const ctx = inst.ctx, s = inst.res;
+  if (!ctx || !s) return;
+  const w = inst.w, h = inst.h;
+  const phase = p.phase != null ? p.phase : 12;
+  const tolerance = p.tolerance != null ? p.tolerance : 22;
+  const reference = !!p.reference;
+  const amplitude = p.amplitude != null ? p.amplitude : 0.36;
+  const cycles = p.cycles != null ? p.cycles : 1.25;
+  const axis = p.axis !== false, rails = p.rails !== false, grid = p.grid !== false;
+  const tk = p.ticks || {};
+  const tickMin = tk.min != null ? tk.min : -5;
+  const tickMax = tk.max != null ? tk.max : 5;
+  const tickStep = tk.step != null && tk.step > 0 ? tk.step : 1;
+  const tickFormat = tk.format ? (n) => String(tk.format).replace("{v}", String(n)) : wfSigned;
+  ctx.save();
+  ctx.setTransform(inst.dpr, 0, 0, inst.dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  if (s.bg !== "transparent") { ctx.fillStyle = s.bg; ctx.fillRect(0, 0, w, h); }
+  const topY = rails ? 24 : 12;
+  const botY = h - (axis ? 30 : rails ? 14 : 12);
+  const midY = (topY + botY) * 0.5;
+  const amp = (botY - topY) * Math.max(0, Math.min(0.5, amplitude));
+  const drift = reference ? 0 : (phase / 50) * 1.15;
+  const span = Math.PI * 2 * cycles;
+  if (grid) {
+    ctx.strokeStyle = s.cross;
+    ctx.lineWidth = s.crossWidth;
+    for (let c = 1; c <= 4; c++) {
+      const cx = (w * c) / 5;
+      for (const cy of [topY + 20, midY, botY - 20]) {
+        ctx.beginPath();
+        ctx.moveTo(cx - 6, cy); ctx.lineTo(cx + 6, cy);
+        ctx.moveTo(cx, cy - 6); ctx.lineTo(cx, cy + 6);
+        ctx.stroke();
+      }
+    }
+  }
+  const tube = (off, colorFn, lw, strands, rings) => {
+    const steps = 96;
+    for (let k = 0; k < strands; k++) {
+      const f = k / Math.max(1, strands - 1);
+      ctx.beginPath();
+      for (let i = 0; i <= steps; i++) {
+        const u = i / steps;
+        const y = midY + Math.sin(u * span - t * 1.55 + off + f * 1.25) * amp;
+        if (i === 0) ctx.moveTo(u * w, y); else ctx.lineTo(u * w, y);
+      }
+      ctx.strokeStyle = colorFn(f);
+      ctx.lineWidth = lw * s.strand;
+      ctx.stroke();
+    }
+    if (rings > 0) {
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= steps; i += rings) {
+        const u = i / steps;
+        const th0 = u * span - t * 1.55 + off;
+        const y0 = midY + Math.sin(th0) * amp;
+        const y1 = midY + Math.sin(th0 + 1.25) * amp;
+        ctx.strokeStyle = colorFn(0.5);
+        ctx.beginPath();
+        ctx.ellipse(u * w, (y0 + y1) * 0.5, 6, Math.max(3, Math.abs(y1 - y0) * 0.5), 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+  };
+  tube(1.9 + drift * 0.7, () => s.back, 1.6, 5, 0);
+  if (reference) {
+    tube(0, (f) => (f < 0.5 ? s.ref[0] : s.ref[1]), 1.5, 10, 6);
+  } else {
+    tube(0, (f) => (f < 0.35 ? s.signal[0] : f < 0.7 ? s.signal[1] : s.signal[2]), 1.5, 11, 5);
+    tube(drift + 0.35, () => (Math.abs(phase) > tolerance ? s.offset[1] : s.offset[0]), 1.3, 6, 0);
+  }
+  if (rails) {
+    ctx.fillStyle = s.rail;
+    ctx.fillRect(0, topY - 2, w, s.railHeight);
+    ctx.fillRect(0, botY - 1, w, s.railHeight);
+  }
+  if (axis && tickMax > tickMin) {
+    ctx.fillStyle = s.scale;
+    ctx.strokeStyle = s.scale;
+    ctx.font = s.font;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    const count = Math.min(200, Math.floor((tickMax - tickMin) / tickStep + 1e-9));
+    for (let k = 0; k <= count; k++) {
+      const n = +(tickMin + k * tickStep).toFixed(6);
+      const rx = w * (0.06 + ((n - tickMin) / (tickMax - tickMin)) * 0.88);
+      const zero = n === 0;
+      ctx.lineWidth = zero ? 2 : 1.2;
+      ctx.beginPath();
+      ctx.moveTo(rx, botY + 2);
+      ctx.lineTo(rx, botY + (zero ? 10 : 6));
+      ctx.stroke();
+      ctx.fillText(tickFormat(n), rx, botY + 11);
+    }
+  }
+  ctx.restore();
+}
+
+function wfAnimating(inst) {
+  const p = inst.spec.props || {};
+  return !wfReduced && !p.paused && (p.speed == null || p.speed > 0);
+}
+function wfFrame(now) {
+  WF_ANIM.raf = 0;
+  WF_ANIM.list = WF_ANIM.list.filter((inst) => inst.canvas.isConnected);
+  const dt = WF_ANIM.last === 0 ? 0.016 : Math.min(0.08, (now - WF_ANIM.last) / 1000);
+  WF_ANIM.last = now;
+  let any = false;
+  for (const inst of WF_ANIM.list) {
+    if (!wfAnimating(inst)) continue;
+    const p = inst.spec.props || {};
+    inst.elapsed += dt * (p.speed != null ? p.speed : 1);
+    wfPaint(inst, inst.elapsed);
+    any = true;
+  }
+  if (any) WF_ANIM.raf = requestAnimationFrame(wfFrame);
+}
+function wfKick() {
+  WF_ANIM.list = WF_ANIM.list.filter((inst) => inst.canvas.isConnected);
+  const need = WF_ANIM.list.some(wfAnimating);
+  if (need && !WF_ANIM.raf) { WF_ANIM.last = 0; WF_ANIM.raf = requestAnimationFrame(wfFrame); }
+  else if (!need && WF_ANIM.raf) { cancelAnimationFrame(WF_ANIM.raf); WF_ANIM.raf = 0; }
+  for (const inst of WF_ANIM.list) if (!wfAnimating(inst)) wfPaint(inst, inst.elapsed);
+}
+try {
+  window.matchMedia("(prefers-reduced-motion: reduce)").addEventListener("change", (e) => { wfReduced = e.matches; wfKick(); });
+} catch (e) { /* older WebKit: no change events */ }
+
+function wfReadoutBox(p) {
+  const ro = p.readout;
+  if (ro === true) return { label: "PHASE", value: wfSigned(p.phase != null ? p.phase : 12) };
+  if (ro && typeof ro === "object") return { label: ro.label, value: ro.value, bind: ro.bind, unit: ro.unit };
+  return null;
+}
+function wfLegendItems(p) {
+  const lg = p.legend;
+  if (lg === true) {
+    return p.reference
+      ? [{ label: "REFERENCE", tone: "reference" }, { label: "CARRIER", tone: "carrier" }]
+      : [{ label: "SIGNAL", tone: "signal" }, { label: "OFFSET", tone: "offset" }, { label: "CARRIER", tone: "carrier" }];
+  }
+  return Array.isArray(lg) ? lg : [];
+}
+function wfRefreshChrome(root, spec) {
+  const p = spec.props || {};
+  const inst = root._wf;
+  if (!inst) return;
+  const box = wfReadoutBox(p);
+  const valEl = root.querySelector(".eu-wf-readout-val");
+  if (box && valEl) {
+    let v = box.value;
+    if (box.bind) { const m = metricScalar(box.bind); if (m != null) v = m; }
+    if (v == null) v = wfSigned(p.phase != null ? p.phase : 12);
+    valEl.textContent = "";
+    valEl.appendChild(document.createTextNode(typeof v === "number" ? fmtNum(v) : String(v)));
+    if (box.unit) { const sm = document.createElement("small"); sm.textContent = String(box.unit); valEl.appendChild(sm); }
+  }
+  // legend swatches read the resolved skin (colors prop already folded in)
+  const swatches = root.querySelectorAll(".eu-wf-legend i");
+  wfLegendItems(p).forEach((item, i) => {
+    const sw = swatches[i];
+    if (!sw) return;
+    let color = item.color;
+    if (!color && inst.res) {
+      const tone = item.tone || "signal";
+      color = tone === "offset" ? (inst._wfAlert ? inst.res.offset[1] : inst.res.offset[0])
+        : tone === "carrier" ? inst.res.back
+        : tone === "reference" ? inst.res.ref[0]
+        : inst.res.signal[1];
+    }
+    if (color) sw.style.background = color;
+  });
+}
+
 const COMPONENTS = {
   progress: {
     build(spec) {
@@ -1337,6 +1589,84 @@ const COMPONENTS = {
       alarm.textContent = "";
       if (tripped) for (const a of (p.alarm || ["NEAR LIMIT", "DANGER"])) alarm.appendChild(el("span", "", a));
       chartStatusRefresh(root, spec);
+    },
+  },
+
+  "waveform": {
+    build(spec) {
+      const p = spec.props || {};
+      const root = el("div", "eu-wf");
+      const title = p.title, subtitle = p.subtitle;
+      const readoutBox = wfReadoutBox(p);
+      const showHeader = p.header !== false && (title != null || subtitle != null || readoutBox != null);
+      const legendItems = wfLegendItems(p);
+      if (showHeader || legendItems.length) root.setAttribute("data-chrome", "");
+      if (showHeader) {
+        const head = el("div", "eu-wf-head");
+        if (title != null || subtitle != null) {
+          const titles = el("div", "eu-wf-titles");
+          if (title != null) titles.appendChild(el("div", "eu-wf-title", title));
+          if (subtitle != null) titles.appendChild(el("div", "eu-wf-sub", subtitle));
+          head.appendChild(titles);
+        }
+        if (readoutBox) {
+          const ro = el("div", "eu-wf-readout");
+          ro.setAttribute("aria-live", "polite");
+          if (readoutBox.label != null) ro.appendChild(el("span", "eu-wf-readout-lbl", readoutBox.label));
+          ro.appendChild(el("span", "eu-wf-readout-val"));
+          head.appendChild(ro);
+        }
+        root.appendChild(head);
+      }
+      const plot = el("div", "eu-wf-plot");
+      if (p.height != null) { plot.style.height = p.height + "px"; plot.style.flex = "none"; }
+      const canvas = document.createElement("canvas");
+      canvas.className = "eu-wf-canvas";
+      canvas.setAttribute("data-bloom", "");
+      canvas.setAttribute("role", "img");
+      canvas.setAttribute("aria-label", p.ariaLabel || (typeof title === "string" ? title + ": live waveform" : "Live dual-phase waveform"));
+      plot.appendChild(canvas);
+      root.appendChild(plot);
+      if (legendItems.length) {
+        const leg = el("div", "eu-wf-legend");
+        for (const item of legendItems) {
+          const sp = el("span");
+          const sw = el("i");
+          sw.setAttribute("aria-hidden", "");
+          sp.appendChild(sw);
+          sp.appendChild(document.createTextNode(item.label));
+          leg.appendChild(sp);
+        }
+        root.appendChild(leg);
+      }
+      wfApplyColors(root, p.colors);
+      const inst = { spec, root, canvas, ctx: canvas.getContext("2d"), w: 600, h: 240, dpr: 1, res: null, elapsed: 0, _wfAlert: false };
+      inst.res = wfResolveSkin(root);
+      root._wf = inst;
+      WF_ANIM.list.push(inst);
+      return root;
+    },
+    update(root, spec, data) {
+      const inst = root._wf;
+      if (!inst) return;
+      inst.spec = spec;
+      const p = spec.props || {};
+      // keep the canvas sized to its box (DPR capped at 2, official)
+      const plot = root.querySelector(".eu-wf-plot");
+      const w = Math.max(80, plot.clientWidth || 600);
+      const h = Math.max(60, plot.clientHeight || 240);
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      if (w !== inst.w || h !== inst.h || dpr !== inst.dpr) {
+        inst.w = w; inst.h = h; inst.dpr = dpr;
+        inst.canvas.width = Math.round(w * dpr);
+        inst.canvas.height = Math.round(h * dpr);
+      }
+      inst.res = wfResolveSkin(root);
+      const alert = !p.reference && Math.abs(p.phase != null ? p.phase : 12) > (p.tolerance != null ? p.tolerance : 22);
+      inst._wfAlert = alert;
+      if (alert) root.setAttribute("data-alert", ""); else root.removeAttribute("data-alert");
+      wfRefreshChrome(root, spec);
+      wfKick();
     },
   },
 };

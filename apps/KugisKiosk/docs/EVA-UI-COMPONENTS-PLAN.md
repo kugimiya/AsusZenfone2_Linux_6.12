@@ -16,6 +16,15 @@
 > (киоск передаёт путь в фид, JS строит официальные `AreaDatum[]`);
 > интерактив official (hover/tooltip/ranges/spike-slam) не воспроизводится.
 > CSS charts/area-chart подключены через `<link>`; 156 юнит-тестов PASSED.
+> rev.6 — 2026-12-13: **Waveform** реализован и проверен на устройстве:
+> canvas-дескриптор `EvaWaveform` (двухфазная лента carrier/signal/offset,
+> reference-режим, кроссхэйр-сетка, рельсы, тики, chrome header/readout/legend,
+> `colors` → CSS-var `--wf-*`), один общий rAF-цикл на все инстансы
+> (`speed: 0` / `paused` / `prefers-reduced-motion` замораживают), DPR-сайзинг
+> (cap 2). Официальный `theme.ts` в реестре отсутствует → дефолтные скины
+> реконструированы из CSS-токенов (задокументировано в README). `readout.bind`
+> — расширение KugisKiosk (ежетик-резолв из фида). CSS waveform подключён
+> через `<link>`; 135 юнит-тестов PASSED (65 Py + 70 JS).
 > Цель: подключить **все 42 компонента** библиотеки
 > 弐拾六EVA-UI (<https://www.ff.bio/ui/evangelion>) в web-режим KugisKiosk
 > с поддержкой **всех их пропсов**, настраиваемых из YAML (`web_layout:`).
@@ -106,7 +115,7 @@ input, O = overlay/triggered); **data-bind** — нужно ли привязы�
 | 14 | Connectors / 神経接続 | `connectors` | P | да | — |
 | 15 | Countdown / 活動限界 | `countdown` | P | да (время) | — |
 | 19 | Logic Flow / 論理回路 | `flow` | P | да (узлы) | — |
-| 20 | Waveform / 波形 | `waveform` | P | да | — |
+| 20 | Waveform / 波形 | `waveform` | P | да | ✅ rev.6 |
 | 22 | Progress / 進捗棒 | `progress` | P | да (0..1) | — |
 | 23 | Meter / 計器 | `meter` | P | да | — |
 | 24 | Level Bars / 水位柱 | `level-bars` | P | да | — |
@@ -291,7 +300,8 @@ CSS EVA-UI. Registry-TSX служит **спецификацией** DOM-стр�
 - Telemetry (все пассивные): **Area/Bar/Line Chart ✅** (rev.5 — новые
   JS-дескрипторы поверх CSS-экстрактов, `series[].path` → официальные ряды;
   `drawGraph` оставлен для секции `graphs`),
-  Hex Field, Connectors, Countdown, Logic Flow, Waveform, **Level Bars ✅**
+  Hex Field, Connectors, Countdown, Logic Flow, **Waveform ✅** (rev.6 —
+  canvas + rAF, скины из CSS-токенов, `readout.bind`), **Level Bars ✅**
   (per-column `bind`/`value`, `threshold` + safety-line, bad-колонки,
   `segments`/`labels`/`box`; проверен на устройстве), Phase Plot, Scope,
   Offset Strips, System Map, Table, Topographic Map.
@@ -400,11 +410,12 @@ stat-tile:
    анализ); по пути найден и исправлен баг `bind` для history-массивов.
 5. ✅ README: раздел «EVA-UI components» + матрицы пропсов progress/meter.
 
-> Phase 0 закрыта; в Phase 1 закрыты **Level Bars** (rev.4) и **Charts**
-> (rev.5). Следующие шаги Phase 1 — по образцу графиков (`_norm_<slug>_props`
-> + пара `build`/`update` (+`resolve`) в `COMPONENTS`, CSS через `<link>`,
-> юнит-тесты слайс+шим, деплой/верификация/коммит): **Waveform** →
-> Scope/Phase Plot/Offset Strips → Countdown → Hex Field/Connectors →
+> Phase 0 закрыта; в Phase 1 закрыты **Level Bars** (rev.4), **Charts**
+> (rev.5) и **Waveform** (rev.6). Следующие шаги Phase 1 — по образцу
+> существующих компонентов (`_norm_<slug>_props` + пара `build`/`update`
+> (+`resolve`) в `COMPONENTS`, CSS через `<link>`, юнит-тесты слайс+шим,
+> деплой/верификация/коммит): Scope/Phase Plot/Offset Strips →
+> Countdown → Hex Field/Connectors →
 > Display-группа (stat-tile, badge, card, table, alert, status-plate) →
 > Phase 2 (inputs + accordion/collapsible). SPEK-TSX лежат в `/tmp/eva-specs/`
 > (извлечены из `web/registry/*.json`, `files[].content`).

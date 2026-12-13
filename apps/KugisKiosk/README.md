@@ -190,9 +190,9 @@ validates the structure, it never evaluates `bind`/`tone_if`:
 
 #### Catalog
 
-Ships so far: `progress` + `meter` (Phase 0), `level-bars` and the chart
-family `area-chart` / `bar-chart` / `line-chart` (Phase 1); tiles and the rest
-land in later phases.
+Ships so far: `progress` + `meter` (Phase 0), `level-bars`, the chart family
+`area-chart` / `bar-chart` / `line-chart` and `waveform` (Phase 1); tiles and
+the rest land in later phases.
 
 **`progress`** — a linear gauge (`EvaProgress`):
 
@@ -299,6 +299,33 @@ static geometry and passive states.
 | `max` | number — force the Y maximum (default: auto `niceMax`) |
 | `dots` | bool — point dots on samples |
 
+**`waveform`** — an animated dual-phase tube ribbon (`EvaWaveform`, canvas +
+one shared rAF loop; the first non-SVG component of Phase 1):
+
+| Prop | Values |
+| --- | --- |
+| `phase` | number ±50 (default 12) — drifts the offset tube; beyond `tolerance` the ribbon goes into the alert look (`data-alert`) |
+| `tolerance` | number (default 22); the absolute value is used |
+| `reference` | bool — reference mode: swaps the signal/offset tubes for the reference pair |
+| `amplitude` | 0..0.5 (default 0.36) — ribbon height fraction |
+| `speed` | number ≥ 0 (default 1) — animation speed; `0` freezes the ribbon |
+| `cycles` | number > 0 (default 1.25) — sine cycles across the width |
+| `paused` | bool — freeze without removing the instance |
+| `axis`, `grid`, `rails`, `header` | bool (all default true) |
+| `ticks` | `{min=-5, max=5, step=1, format?}` — bottom scale; `format` is a `{v}` template |
+| `title`, `subtitle` | text — card header (with `readout`/`legend` the card gets the chrome frame) |
+| `ariaLabel` | text (any of `ariaLabel`/`aria_label`/`arialabel`) |
+| `readout` | `true` \| `{label?, value? \| bind?, unit?}` — `bind` re-resolves from the feed each tick (KugisKiosk extension); default value is the signed phase |
+| `legend` | `true` \| list (≤ 8) of `{label, tone?, color?}`; `tone`: `signal` \| `offset` \| `carrier` \| `reference`; `color` wins |
+| `colors` | `{background, grid, carrier, rail, scale, signal[3], offset[2], reference[2]}` — overrides the CSS tokens (`--wf-*`) |
+| `height` | 40–1200 px (default: fill) |
+
+The official theme skin module (`theme.ts`) is not part of the registry, so the
+fallback palettes are reconstructed from the component CSS tokens (plan rev.5):
+original = amber ribbon on near-black, modern/mono variants follow the theme
+palettes. `colors` prop values are folded into the CSS variables before paint.
+Animation respects `prefers-reduced-motion` and stops for detached cards.
+
 If the stacked content exceeds the viewport, flexible sections (the `graphs`
 canvas) shrink first — chart cards keep their configured height, so balance the
 config to the screen.
@@ -311,10 +338,9 @@ sudo apk add webkit2gtk-6.0 font-barlow font-share-tech-mono-nerd
 
 `web/css/` holds the EVA-UI stylesheets pulled from the registry: the linked
 core (`evangelion.css`, `evangelion-themes.css`, `evangelion-meter.css`,
-`evangelion-sync.css`) plus the chart extracts now linked as well
-(`evangelion-charts.css`, `evangelion-area-chart.css`); `evangelion-waveform.css`
-is staged for the upcoming waveform component. Re-extract them if the kit is
-updated.
+`evangelion-sync.css`) plus the chart and waveform extracts now linked as well
+(`evangelion-charts.css`, `evangelion-area-chart.css`, `evangelion-waveform.css`).
+Re-extract them if the kit is updated.
 
 ### Layout blocks
 
