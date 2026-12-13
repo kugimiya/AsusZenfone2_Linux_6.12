@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="css/evangelion-charts.css">
 <link rel="stylesheet" href="css/evangelion-waveform.css">
 <link rel="stylesheet" href="css/evangelion-hex-field.css">
+<link rel="stylesheet" href="css/evangelion-connectors.css">
 <style>
   /* ---- kiosk-specific layout on top of EVA-UI tokens ---- */
   html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; }
@@ -1710,6 +1711,153 @@ function hexKick(inst) {
   inst.raf = requestAnimationFrame(loop);
 }
 
+// --- connectors: EvaConnectors wall geometry (official connectors.tsx) --------
+// A dense wall of chevron columns; every bar is a skewY slab, seated (mint) or
+// severed (red). Geometry is in wall units (viewport 1000x520, 1 unit = 0.1cqw).
+// The sweep replay / autoplay / click-toggle are NOT reproduced (passive kiosk);
+// only the static seated/severed wall + wiring chrome are drawn.
+const CB_VIEW_H = 520;
+const CB_WALL_W = 1060;
+const CB_L = 78; // bar length
+const CB_T = 26; // bar thickness
+const CB_R = 25; // how far a bar climbs over its length
+const CB_P = 44; // row pitch
+const CB_SKEW = (Math.atan(CB_R / CB_L) * 180) / Math.PI;
+const CB_COL_STEP = 230;
+const CB_ROW_STEP = 16;
+function cbPad(n, w) { return String(n).padStart(w, "0"); }
+const CB_COLUMNS = [
+  { id: "a", x: -6, y0: -34, n: 13, slope: "\\", step: 0, code: (i) => `R-${cbPad(301 + i, 4)}` },
+  { id: "b", x: 124, y0: 4, n: 10, slope: "/", step: 1, code: (i) => `E${13 + i}` },
+  { id: "c", x: 240, y0: -18, n: 12, slope: "/", step: 2, code: (i) => `F${21 + i}`, plateAt: 6 },
+  { id: "d", x: 356, y0: -4, n: 8, slope: "\\", step: 3, code: (i) => `C${40 + i}` },
+  { id: "e", x: 446, y0: -4, n: 8, slope: "/", step: 4, code: (i) => `C${48 + i}` },
+  { id: "f", x: 362, y0: 394, n: 2, slope: "-", step: 5, pitch: 36, code: (i) => `MTA-${cbPad(31 + i, 3)}` },
+  { id: "g", x: 452, y0: 394, n: 2, slope: "-", step: 5, pitch: 36, code: (i) => `MTA-${cbPad(41 + i, 3)}` },
+  { id: "h", x: 640, y0: 6, n: 10, slope: "/", step: 6, code: (i) => `KS-${cbPad(2351 + i, 5)}` },
+  { id: "i", x: 782, y0: 6, n: 8, slope: "\\", step: 7, code: (i) => `KS-${cbPad(2451 + i, 5)}` },
+  { id: "j", x: 892, y0: -26, n: 12, slope: "\\", step: 8, code: (i) => `G${22 + i}` },
+  { id: "k", x: 980, y0: -26, n: 12, slope: "/", step: 9, code: (i) => `G${40 + i}` },
+];
+function cbBarsOf(col) {
+  const out = [];
+  const pitch = col.pitch != null ? col.pitch : CB_P;
+  for (let i = 0; i < col.n; i++) {
+    if (col.plateAt !== undefined && (i === col.plateAt || i === col.plateAt + 1)) continue;
+    const band = col.y0 + i * pitch;
+    const y = col.slope === "/" ? band + CB_R : band;
+    out.push({
+      id: `${col.id}${i}`, col, index: i, code: col.code(i),
+      x: col.x, y, band,
+      skew: col.slope === "/" ? -CB_SKEW : col.slope === "\\" ? CB_SKEW : 0,
+      delay: col.step * CB_COL_STEP + i * CB_ROW_STEP,
+    });
+  }
+  return out;
+}
+const CB_BARS = CB_COLUMNS.flatMap(cbBarsOf);
+const CB_ALL_IDS = CB_BARS.map((b) => b.id);
+const CB_LAST_STEP = Math.max.apply(null, CB_COLUMNS.map((c) => c.step));
+const CB_SWEEP_MS = (CB_LAST_STEP + 1) * CB_COL_STEP + 12 * CB_ROW_STEP + 160;
+function cbWhere(test) { return CB_ALL_IDS.filter((id) => test(id[0], Number(id.slice(1)))); }
+function cbPreset(level) {
+  if (level === "standby") return CB_ALL_IDS.slice();
+  if (level === "contact") return cbWhere((c, i) => !(c === "j" && i >= 8) && !(c === "k" && i >= 9) && !(c === "i" && i === 7) && !(c === "c" && i >= 9));
+  if (level === "critical") return cbWhere((c, i) => c !== "j" && c !== "k" && !(c === "i" && i >= 4) && !(c === "c" && i > 6) && !(c === "g" && i === 1));
+  return cbWhere((c, i) => c === "a" || c === "b" || (c === "c" && i < 6) || (c === "d" && i < 3));
+}
+function cbColOf(id) { return CB_COLUMNS.find((c) => c.id === id); }
+function cbBand(c, i) { return c.y0 + i * (c.pitch != null ? c.pitch : CB_P); }
+function cbU(v) { return `${(v / 10).toFixed(2)}cqw`; }
+function cbResolveSeated(p) {
+  if (Array.isArray(p.value) && p.value.length) return p.value;
+  const level = (p.level === "standby" || p.level === "contact" || p.level === "berserk") ? p.level : "critical";
+  return cbPreset(level);
+}
+function cbBuildWiring() {
+  const traces = [], nodes = [], labels = [];
+  const b = cbColOf("b"), c = cbColOf("c"), d = cbColOf("d"), e = cbColOf("e");
+  const h = cbColOf("h"), i_ = cbColOf("i"), j = cbColOf("j"), k = cbColOf("k");
+  for (const col of [b, c, h, j]) traces.push({ d: `M${col.x + CB_L * 0.82} -10 V${CB_VIEW_H + 10}` });
+  for (let i = 0; i < b.n; i++) {
+    const low = cbBand(b, i) + CB_R + CB_T;
+    traces.push({ d: `M${b.x - 58} ${low - 1} H${b.x}` });
+    labels.push({ x: b.x - 6, y: low - 14, text: String(61 + i), kind: "num", align: "r" });
+    labels.push({ x: b.x - 3, y: cbBand(b, i) + CB_R - 4, text: b.code(i), kind: "code", align: "r" });
+  }
+  traces.push({ d: `M${b.x + CB_L} ${cbBand(b, 1) + 8} L${c.x - 4} ${cbBand(c, 0) + CB_R + 4}` });
+  traces.push({ d: `M${b.x + CB_L} ${cbBand(b, 2) + 8} L${c.x - 4} ${cbBand(c, 1) + CB_R + 4}` });
+  labels.push({ x: 214, y: cbBand(b, 1) + 30, text: "KGTC01001", kind: "note", align: "c" });
+  for (let i = 0; i < c.n; i++) {
+    if (i === c.plateAt || i === c.plateAt + 1) continue;
+    labels.push({ x: c.x - 4, y: cbBand(c, i) + CB_R + 6, text: c.code(i), kind: "code", align: "r" });
+  }
+  const pl = cbBand(c, c.plateAt);
+  traces.push({ d: `M${c.x - 16} ${pl + CB_R + 14} H${c.x - 42} V${pl + CB_R + 26} H${c.x - 30} V${CB_VIEW_H + 10}`, tone: "red" });
+  traces.push({ d: `M${c.x - 30} ${pl + CB_R + 14} V${pl + CB_R + 4}`, tone: "red" });
+  labels.push({ x: c.x + 4, y: pl + CB_P + CB_R + 10, text: "ABSOLUTE-L", kind: "cap", absolute: true });
+  traces.push({ d: `M${c.x + CB_L + 6} ${pl + 12} H${c.x + CB_L + 16} V-10`, tone: "red" });
+  traces.push({ d: `M${c.x + CB_L + 6} ${pl + 20} H${c.x + CB_L + 30} V-10`, tone: "red" });
+  labels.push({ x: c.x + CB_L + 9, y: pl - 74, text: "ABSOLUTE-LINE", kind: "vert", absolute: true });
+  labels.push({ x: c.x + CB_L + 23, y: pl - 74, text: "ABSOLUTE-LINE", kind: "vert", absolute: true });
+  const cBus = 344;
+  traces.push({ d: `M${cBus} ${cbBand(d, 0) + 6} V${cbBand(d, d.n - 1) + 40}` });
+  for (let i = 0; i < d.n; i++) {
+    const y = cbBand(d, i) + 8;
+    traces.push({ d: `M${cBus} ${y} H${d.x}` });
+    nodes.push([cBus, y]);
+  }
+  labels.push({ x: cBus + 4, y: cbBand(d, d.n - 1) + 58, text: "ATCK01100", kind: "note" });
+  const f = cbColOf("f"), g = cbColOf("g");
+  for (let r = 0; r < 2; r++) {
+    const y = cbBand(f, r) + CB_T / 2;
+    traces.push({ d: `M${cBus} ${y} H${f.x}` });
+    traces.push({ d: `M${f.x + CB_L} ${y} H${g.x}` });
+    traces.push({ d: `M${g.x + CB_L} ${y} H${g.x + CB_L + 18} V${y + 30 - r * 15} H${h.x - 60}` });
+    nodes.push([g.x + CB_L + 18, y]);
+  }
+  traces.push({ d: `M${cBus} ${cbBand(d, d.n - 1) + 40} V${cbBand(f, 1) + CB_T / 2}` });
+  labels.push({ x: f.x + 6, y: cbBand(f, 1) + CB_T + 22, text: "GTGA0110101", kind: "note" });
+  const aBus = 590;
+  traces.push({ d: `M${aBus} ${cbBand(h, 0) + CB_R + 6} V${CB_VIEW_H + 10}` });
+  for (let i = 0; i < 8; i++) {
+    const y = cbBand(h, i) + CB_R + 8;
+    traces.push({ d: `M${aBus} ${y} H${h.x}` });
+    labels.push({ x: aBus - 6, y, text: `K${cbPad(131 + i, 4)}`, kind: "code", align: "r" });
+    labels.push({ x: aBus + 6, y: y - 10, text: (9 + i).toString(2).padStart(5, "0"), kind: "note" });
+  }
+  for (let i = 0; i < e.n; i += 2) {
+    const y = cbBand(e, i) + 8;
+    traces.push({ d: `M${e.x + CB_L} ${y} H${e.x + CB_L + 18} V${y + 10} H${aBus - 46}` });
+  }
+  const br = cbBand(h, 8) + CB_R + 8;
+  traces.push({ d: `M${aBus} ${br} H${aBus + 22} M${aBus + 22} ${br - 20} V${br + 40} M${aBus + 22} ${br - 20} H${h.x} M${aBus + 22} ${br + 40} H${h.x}` });
+  nodes.push([aBus, br], [aBus, cbBand(h, 0) + CB_R + 8]);
+  for (let i = 0; i < i_.n; i++) {
+    labels.push({ x: (h.x + CB_L + i_.x) / 2, y: cbBand(h, i) + 8, text: h.code(i), kind: "code", align: "c" });
+  }
+  labels.push({ x: i_.x + 10, y: cbBand(i_, i_.n - 1) + 72, text: "GTGC0100 1010", kind: "note" });
+  traces.push({ d: `M${h.x + CB_L} ${cbBand(h, 8) + 10} H${i_.x + CB_L + 6} V${cbBand(i_, i_.n - 1) + 56}` });
+  labels.push({ x: i_.x + 30, y: cbBand(i_, i_.n - 1) + 100, text: "KTA", kind: "code" });
+  labels.push({ x: i_.x + 30, y: cbBand(i_, i_.n - 1) + 116, text: "01011", kind: "code" });
+  traces.push({ d: `M${i_.x + 22} ${cbBand(i_, i_.n - 1) + 92} V${cbBand(i_, i_.n - 1) + 126} H${i_.x + 4}` });
+  const gBus = 878;
+  traces.push({ d: `M${gBus} -10 V${CB_VIEW_H + 10}` });
+  for (let i = 0; i < j.n; i++) {
+    const y = cbBand(j, i) + 9;
+    traces.push({ d: `M${gBus} ${y} H${j.x}` });
+    if (i > 0 && i < j.n - 1) labels.push({ x: gBus - 5, y, text: j.code(i), kind: "code", align: "r" });
+  }
+  for (let r = 0; r < i_.n; r += 3) {
+    const y = cbBand(i_, r) + CB_R + 10;
+    traces.push({ d: `M${i_.x + CB_L} ${y} H${i_.x + CB_L + 8} V${y + 14} H${gBus}` });
+    nodes.push([gBus, y + 14]);
+  }
+  traces.push({ d: `M${k.x + CB_L + 2} ${cbBand(k, 1)} V${cbBand(k, 10)} H${k.x + CB_L - 40}` });
+  return { traces, nodes, labels };
+}
+const CB_WIRING = cbBuildWiring();
+
 const COMPONENTS = {
   progress: {
     build(spec) {
@@ -2770,6 +2918,128 @@ const COMPONENTS = {
       const rawInt = p.intensity != null ? p.intensity : 74;
       if (!p.ariaLabel) inst.canvas.setAttribute("aria-label", "Hex field, " + mode + ", " + Math.round(rawInt) + "%");
       hexKick(inst);
+    },
+  },
+  "connectors": {
+    build(spec) {
+      const p = spec.props || {};
+      const variant = p.variant === "coupling" ? "coupling" : "slab";
+      const showTraces = p.traces !== false;
+      const showBorder = p.borderLine !== false;
+      const showAbsolute = p.absoluteLines !== false;
+      const labelsMode = (p.labels === "codes" || p.labels === "none") ? p.labels : "all";
+      const seated = new Set(cbResolveSeated(p));
+
+      const wrap = el("div", "eu-cb-wrap");
+      wrap.setAttribute("role", "group");
+      wrap.setAttribute("aria-label", p.ariaLabel || "Connector wall");
+      const track = el("div", "eu-cb-track");
+      const cb = el("div", "eu-cb");
+      cb.dataset.phase = "done";
+      cb.dataset.variant = variant;
+      cb.dataset.seated = `${seated.size}/${CB_BARS.length}`;
+      cb.style.setProperty("--cb-sweep", `${CB_SWEEP_MS}ms`);
+      const wall = el("div", "eu-cb-wall");
+
+      const svg = svgEl("svg", { viewBox: `0 0 ${CB_WALL_W} ${CB_VIEW_H}`, "aria-hidden": "true", "data-bloom": "" }, "eu-cb-wiring");
+      const shownTraces = CB_WIRING.traces.filter((t) => (t.tone === "red" ? showAbsolute : showTraces));
+      for (const t of shownTraces) {
+        const path = svgEl("path", { d: t.d }, "eu-cb-trace");
+        if (t.tone) path.setAttribute("data-tone", t.tone);
+        svg.appendChild(path);
+      }
+      if (showTraces) {
+        for (const nd of CB_WIRING.nodes) {
+          svg.appendChild(svgEl("rect", { x: nd[0] - 2.5, y: nd[1] - 2.5, width: 5, height: 5 }, "eu-cb-node"));
+        }
+      }
+      wall.appendChild(svg);
+
+      const shownLabels = CB_WIRING.labels.filter((l) => {
+        if (labelsMode === "none") return false;
+        if (l.absolute) return showAbsolute && labelsMode === "all";
+        return labelsMode === "all" || l.kind === "code" || l.kind === "num";
+      });
+      for (const l of shownLabels) {
+        const tx = el("span", "eu-cb-tx", l.text);
+        tx.dataset.kind = l.kind;
+        if (l.align) tx.dataset.align = l.align;
+        tx.style.left = cbU(l.x);
+        tx.style.top = cbU(l.y);
+        tx.setAttribute("aria-hidden", "true");
+        wall.appendChild(tx);
+      }
+
+      const barEls = [];
+      for (const bar of CB_BARS) {
+        const on = seated.has(bar.id);
+        const btn = el("button", "eu-cb-bar");
+        btn.type = "button";
+        btn.disabled = true; // passive kiosk: no click-to-toggle
+        btn.dataset.slope = bar.col.slope === "-" ? "flat" : bar.col.slope === "/" ? "rise" : "fall";
+        btn.dataset.engaged = on ? "true" : "false";
+        btn.setAttribute("aria-pressed", on ? "true" : "false");
+        btn.setAttribute("aria-label", `${bar.code} ${on ? "seated" : "severed"}`);
+        if (variant === "slab") btn.setAttribute("data-bloom", "::before");
+        btn.style.left = cbU(bar.x);
+        btn.style.top = cbU(bar.y);
+        btn.style.transform = `skewY(${bar.skew.toFixed(2)}deg)`;
+        btn.style.setProperty("--cb-delay", `${bar.delay}ms`);
+        if (variant === "coupling") {
+          const plug = el("i", "eu-cb-half");
+          plug.dataset.side = "plug";
+          plug.setAttribute("data-bloom", "");
+          plug.appendChild(el("i", "eu-cb-tab"));
+          const socket = el("i", "eu-cb-half");
+          socket.dataset.side = "socket";
+          socket.setAttribute("data-bloom", "");
+          btn.appendChild(plug);
+          btn.appendChild(socket);
+          btn.appendChild(el("i", "eu-cb-latch"));
+        } else {
+          btn.appendChild(el("i", "eu-cb-tab"));
+        }
+        wall.appendChild(btn);
+        barEls.push(btn);
+      }
+
+      if (showBorder) {
+        const c = cbColOf("c");
+        const plateBand = cbBand(c, c.plateAt);
+        const plate = el("div", "eu-cb-plate");
+        plate.style.left = cbU(c.x - 18);
+        plate.style.top = cbU(plateBand + CB_R + 2 + 18 * Math.tan((CB_SKEW * Math.PI) / 180));
+        plate.style.transform = `skewY(${(-CB_SKEW).toFixed(2)}deg)`;
+        plate.setAttribute("aria-hidden", "true");
+        plate.appendChild(el("i", "eu-cb-hz"));
+        plate.appendChild(el("span", "", "BORDER-LINE"));
+        plate.appendChild(el("i", "eu-cb-hz"));
+        wall.appendChild(plate);
+      }
+
+      cb.appendChild(wall);
+      track.appendChild(cb);
+      wrap.appendChild(track);
+      const inst = { spec, wrap, cb, barEls };
+      wrap._cb = inst;
+      return wrap;
+    },
+    update(root, spec) {
+      const inst = root._cb;
+      if (!inst) return;
+      inst.spec = spec;
+      const p = spec.props || {};
+      const seated = new Set(cbResolveSeated(p));
+      inst.cb.dataset.seated = `${seated.size}/${CB_BARS.length}`;
+      for (let n = 0; n < CB_BARS.length; n++) {
+        const bar = CB_BARS[n];
+        const btn = inst.barEls[n];
+        if (!btn) continue;
+        const on = seated.has(bar.id);
+        btn.dataset.engaged = on ? "true" : "false";
+        btn.setAttribute("aria-pressed", on ? "true" : "false");
+        btn.setAttribute("aria-label", `${bar.code} ${on ? "seated" : "severed"}`);
+      }
     },
   },
 };

@@ -1312,6 +1312,47 @@ def _norm_hex_field_props(p):
     return out
 
 
+def _norm_connectors_props(p):
+    """Validate EvaConnectors props (the nerve-connector wall).
+
+    The wall is a static status surface: `level` (or an explicit `value` list
+    of connector ids) selects which connectors are seated. The sweep replay,
+    autoplay and click-to-toggle are not reproduced (the kiosk is passive);
+    only the seated/severed geometry and the wiring chrome are drawn.
+    """
+    if not isinstance(p, dict):
+        return None
+    out = {}
+    level = _norm_text(p.get("level"))
+    if level in ("standby", "contact", "critical", "berserk"):
+        out["level"] = level
+    value = p.get("value")  # explicit list of seated connector ids
+    if isinstance(value, list):
+        ids = []
+        for v in value:
+            t = _norm_text(v)
+            if t and t not in ids:
+                ids.append(t)
+        if ids:
+            out["value"] = ids[:200]
+    variant = _norm_text(p.get("variant"))
+    if variant in ("slab", "coupling"):
+        out["variant"] = variant
+    # chrome toggles (camelCase official, snake_case accepted)
+    for key, alt in (("traces", "traces"), ("borderLine", "border_line"), ("absoluteLines", "absolute_lines")):
+        if key in p:
+            out[key] = bool(p[key])
+        elif alt in p:
+            out[key] = bool(p[alt])
+    labels = _norm_text(p.get("labels"))
+    if labels in ("all", "codes", "none"):
+        out["labels"] = labels
+    aria = _norm_text(p.get("ariaLabel")) or _norm_text(p.get("aria_label")) or _norm_text(p.get("arialabel"))
+    if aria:
+        out["ariaLabel"] = aria
+    return out
+
+
 _COMPONENT_VALIDATORS = {
     "progress": _norm_progress_props,
     "meter": _norm_meter_props,
@@ -1325,6 +1366,7 @@ _COMPONENT_VALIDATORS = {
     "offset-strips": _norm_offset_strips_props,
     "countdown": _norm_countdown_props,
     "hex-field": _norm_hex_field_props,
+    "connectors": _norm_connectors_props,
     # Phase 1/2 add: stat-tile, badge, … (one validator per slug; see
     # registry index).
 }

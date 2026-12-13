@@ -177,6 +177,8 @@ web_layout:
         - {component: countdown, props: {bind: live.elapsed_s, height: 140}}
         # A.T. field: hexagonal status surface, intensity driven by the feed
         - {component: hex-field, props: {mode: operation, bind: hardware.gpu_util, nameplate: "Z00E // A.T. FIELD", title: OPERATION, tags: [{code: TOK, label: "tok/s"}], alarm: {word: STABLE}, height: 420}}
+        # nerve-connector wall: a static seated/severed status surface
+        - {component: connectors, props: {level: critical}}
 ```
 
 | Item key | Meaning |
@@ -202,8 +204,8 @@ validates the structure, it never evaluates `bind`/`tone_if`:
 
 Ships so far: `progress` + `meter` (Phase 0), `level-bars`, the chart family
 `area-chart` / `bar-chart` / `line-chart`, `waveform`, `scope`, `phase-plot`,
-`offset-strips`, `countdown` and `hex-field` (Phase 1); tiles and the rest land
-in later phases.
+`offset-strips`, `countdown`, `hex-field` and `connectors` (Phase 1); tiles and
+the rest land in later phases.
 
 **`progress`** — a linear gauge (`EvaProgress`):
 
@@ -455,6 +457,31 @@ canvas paints its own additive bloom in canvas 2D. The interactive pointer-glow
 the field renders statically (no rAF loop). The stylesheet is
 `evangelion-hex-field.css`.
 
+**`connectors`** — nerve-connector wall (`EvaConnectors`, DOM + SVG wiring):
+a dense wall of chevron columns where every bar is a skewY slab — seated
+(mint `#55f0b1`) or severed (red `#c8150c`) — with amber wiring traces, nodes
+and codes routed between the columns. The wall is a **static** status surface:
+`level` (or an explicit `value` list of connector ids) selects which connectors
+are seated. The sweep replay, autoplay and click-to-toggle are **not**
+reproduced (the kiosk is passive); the bars render as disabled buttons:
+
+| Prop | Values |
+| --- | --- |
+| `level` | `standby` \| `contact` \| `critical` \| `berserk` — seated preset (default `critical`) |
+| `value` | list of connector ids — overrides `level` |
+| `variant` | `slab` \| `coupling` — bar rendering (default `slab`) |
+| `traces` | bool — amber wiring behind the wall (default true) |
+| `borderLine` | bool — the BORDER-LINE plate across column c (default true) |
+| `absoluteLines` | bool — red ABSOLUTE-LINE leads + captions (default true) |
+| `labels` | `all` \| `codes` \| `none` — which text to print (default `all`) |
+| `ariaLabel` | text (any of `ariaLabel`/`aria_label`/`arialabel`) |
+
+The wall is 1060 wall units wide in a 1000-unit viewport (1 unit = 0.1cqw), so
+it scales as one drawing and scrolls sideways inside its wrapper. `level` maps
+to the official `connectorsPreset` (standby seats all 95 connectors, berserk the
+fewest); `value` takes an explicit id list. The stylesheet is
+`evangelion-connectors.css`.
+
 If the stacked content exceeds the viewport, flexible sections (the `graphs`
 canvas) shrink first — chart cards keep their configured height, so balance the
 config to the screen.
@@ -467,9 +494,9 @@ sudo apk add webkit2gtk-6.0 font-barlow font-share-tech-mono-nerd
 
 `web/css/` holds the EVA-UI stylesheets pulled from the registry: the linked
 core (`evangelion.css`, `evangelion-themes.css`, `evangelion-meter.css`,
-`evangelion-sync.css`) plus the chart, waveform and hex-field extracts now
-linked as well (`evangelion-charts.css`, `evangelion-area-chart.css`,
-`evangelion-waveform.css`, `evangelion-hex-field.css`). `web/registry/eva-ui.json`
+`evangelion-sync.css`) plus the chart, waveform, hex-field and connectors
+extracts now linked as well (`evangelion-charts.css`, `evangelion-area-chart.css`,
+`evangelion-waveform.css`, `evangelion-hex-field.css`, `evangelion-connectors.css`). `web/registry/eva-ui.json`
 is the upstream lib registry (official `theme.tsx` skins). Re-extract them if
 the kit is updated.
 
